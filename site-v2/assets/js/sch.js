@@ -6,6 +6,59 @@
   // Portal origin. Used for the enquiry form and the header/footer portal link.
   var PORTAL_URL = 'https://portal.synergyconceptshub.com';
 
+  /* Enquiry source (marketing attribution, Oct 2026). The first page of a visit records its UTM tags,
+     an outside referrer's host and the landing page in sessionStorage; enquiries add them as one
+     "Source:" line in the brief. No cookies, no third party, nothing sent until a visitor submits
+     an enquiry. Storage can be unavailable (private mode): the line is then built from this page only. */
+  var SOURCE_KEY = 'sch_source';
+  var readSource = function () {
+    try { var v = sessionStorage.getItem(SOURCE_KEY); return v ? JSON.parse(v) : null; } catch (e) { return null; }
+  };
+  var captureSource = function () {
+    var q = new URLSearchParams(location.search), src = {};
+    ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content'].forEach(function (k) {
+      var v = q.get(k); if (v) src[k.slice(4)] = v.replace(/[^\w.\- ]/g, '').slice(0, 60);
+    });
+    var ref = '';
+    try { if (document.referrer) { var h = new URL(document.referrer).hostname; if (h && h !== location.hostname) ref = h; } } catch (e) {}
+    if (ref) src.referrer = ref;
+    src.landing = location.pathname;
+    return src;
+  };
+  (function () {
+    var current = captureSource(), stored = readSource();
+    // A tagged arrival replaces an untagged one; otherwise the first page of the visit is kept.
+    if (!stored || (current.source && !stored.source)) {
+      try { sessionStorage.setItem(SOURCE_KEY, JSON.stringify(current)); } catch (e) {}
+    }
+  })();
+  window.schSourceLine = function () {
+    var s = readSource() || captureSource(), parts = [];
+    if (s.source) parts.push(s.source + (s.medium ? ' / ' + s.medium : ''));
+    if (s.campaign) parts.push('campaign ' + s.campaign);
+    if (s.content) parts.push('ad ' + s.content);
+    if (!s.source && s.referrer) parts.push('referrer ' + s.referrer);
+    if (!s.source && !s.referrer) parts.push('direct or untagged');
+    parts.push('landing ' + s.landing);
+    return 'Source: ' + parts.join(', ');
+  };
+  /* WhatsApp attribution: on a visit that arrived with utm_content (e.g. fb1), add "(Ref: FB1)" to the
+     pre-filled text of every wa.me link, matching the campaign codes. Untagged visits are left unchanged. */
+  (function () {
+    var s = readSource() || captureSource();
+    var code = (s.content || '').toUpperCase().replace(/[^A-Z0-9-]/g, '');
+    if (!code) return;
+    var links = document.querySelectorAll('a[href^="https://wa.me/"]');
+    Array.prototype.forEach.call(links, function (a) {
+      try {
+        var u = new URL(a.href), t = u.searchParams.get('text') || '';
+        if (t.indexOf('(Ref: ') !== -1) return;
+        // encodeURIComponent keeps spaces as %20, as in the original links.
+        a.href = u.origin + u.pathname + '?text=' + encodeURIComponent((t ? t + ' ' : '') + '(Ref: ' + code + ')');
+      } catch (e) {}
+    });
+  })();
+
   // Visitors see clean categories. The portal's lead records keep their original values
   // (systems / media / products / other); the chosen creative service is written into the brief.
   var SERVICE_MAP = {
@@ -178,7 +231,8 @@
       var opt = form.elements.service.options[form.elements.service.selectedIndex];
       var business = (opt && opt.getAttribute('data-business')) || form.getAttribute('data-business') || '';
       var head = (business ? 'Business: ' + business + '\n' : '') +
-        (SUB_SERVICE[choice] ? 'Service: ' + SUB_SERVICE[choice] + '\n' : '');
+        (SUB_SERVICE[choice] ? 'Service: ' + SUB_SERVICE[choice] + '\n' : '') +
+        window.schSourceLine() + '\n';
       var brief = (head ? head + '\n' : '') +
         form.elements.brief.value.trim() + '\n\n[Sent from ' + location.pathname + ']';
       var payload = {

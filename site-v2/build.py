@@ -70,13 +70,15 @@ BUSINESSES = {
         "name": "Synergy Concepts Hub", "short": "Concepts Hub", "tag": "Technology &amp; products",
         "href": "/technology/",
         "sub": [("Technology", "/technology/"), ("Products", "/products/"),
+                ('SMA Sync<span style="margin-left:6px;padding:1px 5px;font-size:.6875rem;font-weight:700;letter-spacing:.06em;color:#141517;background:#FF6A00;vertical-align:1px">NEW</span>', "/downloads/sma-sync/"),
                 ("Technology work", "/work/#technology"), ("Start a Project", "/contact/?service=technology")],
     },
     "films": {
         "name": "Synergy Capture Films", "short": "Capture Films", "tag": "Photography &amp; video",
         "href": "/capture-films/",
         "sub": [("Overview", "/capture-films/"), ("Events", "/capture-films/events/"),
-                ("Weddings &amp; Ceremonies", "/capture-films/weddings/"), ("Portraits &amp; Studio", "/capture-films/photography/"),
+                ("Weddings &amp; Ceremonies", "/capture-films/weddings/"), ("From abroad", "/capture-films/diaspora/"),
+                ("Portraits &amp; Studio", "/capture-films/photography/"),
                 ("Videography", "/capture-films/videography/"), ("Our Work", "/work/#photography"), ("Get a Quote", "/capture-films/quote/")],
     },
     "creative": {
@@ -118,6 +120,9 @@ def section_bar(biz, current):
     return (f'<nav class="secbar" aria-label="{b["name"]}"><div class="secbar-in">'
             f'<a class="secbar-name" href="{b["href"]}">{b["name"]}</a><ul>{lis}</ul></div></nav>')
 
+SMA_ANNOUNCE = '''<div class="sma-announce" style="background:#FF6A00;color:#141517;font-size:.875rem;line-height:1.4;text-align:center;padding:8px 16px"><a href="/downloads/sma-sync/" style="color:#141517;text-decoration:none"><strong>New:</strong> SMA Sync, multicamera sync for Premiere Pro, Final Cut Pro and DaVinci Resolve. Now in Early Access <span aria-hidden="true">&rarr;</span></a></div>
+'''
+
 def header(current, biz=None):
     links = ""
     for key in BIZ_ORDER:
@@ -126,6 +131,9 @@ def header(current, biz=None):
         links += (f'<li class="nav-biz"><a href="{b["href"]}"{cur}><span class="nb">{b["short"]}</span>'
                   f'<span class="nt">{b["tag"]}</span></a></li>')
     links += '<li class="nav-gap" aria-hidden="true"></li>'
+    # SMA Sync launch (Nov 2026): in the main menu and in a strip above the header while it is new.
+    _sc = ' aria-current="page"' if current == "/downloads/sma-sync/" else ""
+    links += f'<li class="nav-sup"><a href="/downloads/sma-sync/"{_sc} style="color:#FF8A3D">SMA Sync</a></li>'
     for label, href in SUPPORT_NAV:
         cur = ' aria-current="page"' if current == href else ""
         links += f'<li class="nav-sup"><a href="{href}"{cur}>{label}</a></li>'
@@ -134,8 +142,9 @@ def header(current, biz=None):
         '<a class="btn" href="/contact/">Start a Project</a>'
     )
     bar = section_bar(biz, current) if biz else ""
+    announce = '' if current == "/downloads/sma-sync/" else SMA_ANNOUNCE
     return f'''<a class="skip" href="#main">Skip to content</a>
-<header class="site-header"><div class="hdr">
+{announce}<header class="site-header"><div class="hdr">
 <a class="brand" href="/" aria-label="Synergy Concepts Hub, home"><img src="{IMG}logo-mark-light.png" alt="" width="30" height="30"><span>Synergy Concepts Hub</span></a>
 <button class="menu-btn" aria-expanded="false" aria-controls="nav">Menu</button>
 <nav class="nav" id="nav" aria-label="Main"><ul class="nav-links">{links}</ul><div class="nav-actions">{actions}</div></nav>
@@ -152,7 +161,7 @@ FOOTER = f'''<footer class="site-footer"><div class="wrap">
 <div><p class="lbl">Concepts Hub</p><ul>{_flinks([
     ("Business Systems", "/technology/#business-systems"), ("Web &amp; Digital Platforms", "/technology/#web-digital-platforms"),
     ("AI &amp; Automation", "/technology/#ai-automation"), ("Managed Technology", "/technology/#managed-technology"),
-    ("Products", "/products/")])}</ul></div>
+    ("Products", "/products/"), ("SMA Sync", "/downloads/sma-sync/")])}</ul></div>
 <div><p class="lbl">Capture Films</p><ul>{_flinks([
     ("Events", "/capture-films/events/"), ("Weddings &amp; Ceremonies", "/capture-films/weddings/"),
     ("Portraits &amp; Studio", "/capture-films/photography/"), ("Videography", "/capture-films/videography/"),
@@ -661,7 +670,7 @@ def first(category, group=None):
 
 PRODUCT_ROWS = f'''<div class="rows rows--sm">
 <a class="row row--kind" href="/products/#quickcredit"><span class="n">In use</span><span class="t">QuickCredit</span><span class="d">Enterprise lending platform with mobile money integration, credit scoring and real-time analytics.</span><span class="a" aria-hidden="true">&rarr;</span></a>
-<a class="row row--kind" href="/products/#sma-sync"><span class="n">In use</span><span class="t">SMA Sync</span><span class="d">Offline-first media synchronization software for creative production workflows. Built by Synergy. Used by SMA.</span><span class="a" aria-hidden="true">&rarr;</span></a>
+<a class="row row--kind" href="/downloads/sma-sync/"><span class="n">Early Access</span><span class="t">SMA Sync</span><span class="d">Multicamera footage and separate sound, synchronized while cards copy, then handed to Premiere Pro, Final Cut Pro or DaVinci Resolve.</span><span class="a" aria-hidden="true">&rarr;</span></a>
 <a class="row row--kind" href="/products/#recovery-tools"><span class="n">Coming soon</span><span class="t">Creative and media recovery tools</span><span class="d">Tools for creative production, and for recovering and organizing photo and video files.</span><span class="a" aria-hidden="true">&rarr;</span></a>
 </div>'''
 
@@ -739,6 +748,18 @@ def selected_work():
         out += "</div>"
     return out
 
+# The SMA Sync launch band: on the home and products pages while SMA Sync is new (Early Access, Nov 2026).
+SMA_SYNC_BAND = '''<section class="sma-sync-band" aria-labelledby="sma-sync-band-h" style="background:#141517;color:#ECECEA;border-top:1px solid #2A2B2F;border-bottom:1px solid #2A2B2F">
+<div class="wrap" style="display:flex;flex-wrap:wrap;gap:40px;align-items:center;padding-block:56px">
+<div style="flex:1 1 380px;min-width:0">
+<p style="margin:0 0 14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center"><span style="background:#FF6A00;color:#141517;font-weight:700;font-size:.75rem;letter-spacing:.08em;padding:4px 8px">NEW</span><span style="font-size:.8125rem;letter-spacing:.08em;color:#FF8A3D;font-weight:600">SMA SYNC &middot; EARLY ACCESS</span></p>
+<h2 id="sma-sync-band-h" style="margin:0 0 12px;font-family:Sora,Inter,system-ui,sans-serif;font-size:clamp(1.6rem,3vw,2.25rem);line-height:1.15;color:#fff">Every camera and recorder, synchronized while your cards copy.</h2>
+<p style="margin:0 0 22px;font-size:1rem;line-height:1.6;color:#C4C4BF;max-width:36rem">Our own software for event and wedding editors. SMA Sync lines up multicamera footage and separate sound, then hands an organised project to Premiere Pro, Final Cut Pro or DaVinci Resolve.</p>
+<p style="margin:0;display:flex;flex-wrap:wrap;gap:12px;align-items:center"><a href="/downloads/sma-sync/" style="background:#FF6A00;color:#141517;font-weight:600;padding:12px 20px;text-decoration:none">Discover SMA Sync</a><a href="/contact/?service=products" style="color:#ECECEA;border:1px solid #3A3B40;padding:11px 18px;text-decoration:none">Ask about Early Access</a></p>
+</div>
+<a href="/downloads/sma-sync/" style="flex:1 1 440px;min-width:0;display:block"><img src="/assets/img/sma-sync/timeline.jpg" alt="SMA Sync's timeline: two cameras and two recorder tracks lined up by sound" width="2559" height="976" loading="lazy" style="display:block;width:100%;height:auto;border:1px solid #2A2B2F"></a>
+</div></section>'''
+
 home = f'''
 <section class="hero"><div class="wrap">
 <p class="eyebrow">Synergy Concepts Hub &middot; Kampala, Uganda</p>
@@ -746,6 +767,7 @@ home = f'''
 <p class="lede">Synergy Concepts Hub builds business software, websites and its own software products. Through Synergy Capture Films, Synergy Creative Hub and Synergy Multimedia Academy, it also photographs and films, designs, and trains. Choose the business that fits what you need.</p>
 <div class="actions"><a class="btn" href="/contact/">Start a Project</a><a class="link" href="#businesses">Find the right business &darr;</a></div>
 </div></section>
+{SMA_SYNC_BAND}
 {CLIENTS_STRIP}
 
 <section class="sec" id="businesses"><div class="wrap">
@@ -1077,6 +1099,7 @@ wed_body = f'''
 <section class="sec" id="ceremonies"><div class="wrap">
 {sec_head("", "Ceremonies", "Weddings and the ceremonies before them.")}
 <div class="rows rows--sm">{_cer_rows}</div>
+<p style="margin-top:40px">Living abroad and coming home for your ceremony? <a class="link" href="/capture-films/diaspora/">How we work with clients abroad &rarr;</a></p>
 </div></section>
 {coverage_options("weddings")}
 <section class="sec" id="gallery"><div class="wrap">{_jump}{_secs}</div></section>
@@ -1098,6 +1121,81 @@ WED_LD = json_ld(
 page("/capture-films/weddings/", "Wedding, Kukyala & Introduction Coverage | Synergy Capture Films",
      "Photography and videography for weddings, Kukyala and introduction ceremonies (Kwanjula) in Kampala by Synergy Capture Films. See the work and request a quote.",
      wed_body, "/capture-films/weddings/", schema=WED_LD, og_img=og_from_item("wed-brenda-jan"), biz="films")
+
+# Coming home from abroad (diaspora clients holding their ceremony in Uganda).
+# Confirmed by the owner, 23 Oct 2026: live streaming, highlights delivered before the client flies back,
+# international payments accepted, and coordination with the client's planner and vendors (Synergy does not
+# plan events). Not stated (not confirmed): turnaround in days, payment methods, deposit terms, prices.
+WHATSAPP_DIASPORA = ("https://wa.me/256706739311?text=" +
+    "Hello%20Synergy%20Capture%20Films%2C%20I%20live%20abroad%20and%20I%27m%20coming%20home%20for%20a%20ceremony.%20"
+    "Ceremony%3A%20%20Date%3A%20%20Location%3A%20")
+DIASPORA_FAQ = [
+    ("Can we book without meeting you in person?",
+     "Yes. We agree everything with you on WhatsApp, by phone or by email, wherever you live."),
+    ("Can family and friends abroad watch the ceremony?",
+     "Yes. We can live stream the ceremony so relatives and friends who cannot travel can watch it as it happens."),
+    ("When do we receive our photographs and film?",
+     "Your highlights are delivered before you fly back. The full set of edited photographs and the film follow as agreed in your quote."),
+    ("Do you plan the ceremony?",
+     "No. We do not plan events, but we coordinate with your planner, venue and other vendors so the coverage fits the programme."),
+    ("Can we pay from abroad?",
+     "Yes. We accept international payments. The payment options are confirmed with your quote."),
+    ("Do you cover ceremonies outside Kampala?",
+     "Yes. Tell us the location when you request a quote, and travel and accommodation for the team are agreed with you."),
+]
+_dfaq = "".join(
+    f'<div class="row row--kind"><span class="n">{n:02d}</span><span class="t">{q}</span><span class="d">{a}</span></div>'
+    for n, (q, a) in enumerate(DIASPORA_FAQ, 1))
+diaspora_body = f"""
+<section class="page-head"><div class="wrap">{crumb("films", "Coming home from abroad")}
+<h1>Coming home for your Kwanjula or wedding? Book your coverage before you fly.</h1>
+<p class="lede">For Ugandans living abroad who are coming home to hold an introduction ceremony, a Kukyala or a wedding. Arrange your photography and video from wherever you are, and we are ready when you land.</p>
+<div class="actions" style="margin-top:36px">{ext_link("Message us on WhatsApp", WHATSAPP_DIASPORA, "btn")}<a class="link" href="{CTA["introduction"][1]}">{CTA["introduction"][0]} &rarr;</a></div></div></section>
+<section class="sec" id="what-you-get"><div class="wrap">
+{sec_head("", "For clients abroad", "Everything arranged before you arrive.", "You may only be home for a few weeks. We agree the coverage with you in advance, so the day runs without you having to chase anyone.")}
+<div class="duo">
+<div><p class="lbl">Coverage</p><h3>Photography, video or both</h3><p class="prose">Photographers and videographers cover your ceremony, and you receive edited photographs and a film. {DRONE_NOTE}</p></div>
+<div><p class="lbl">Live streaming</p><h3>Family abroad can watch live</h3><p class="prose">Relatives and friends who cannot travel can watch the ceremony as it happens, wherever they are.</p></div>
+<div><p class="lbl">Delivery</p><h3>Highlights before you fly back</h3><p class="prose">Your highlights are ready before your return flight, so you leave Uganda with the day to share.</p></div>
+<div><p class="lbl">Coordination</p><h3>We work with your planner and vendors</h3><p class="prose">We do not plan the event. We coordinate with your planner, venue and other vendors so the coverage fits the programme.</p></div>
+<div><p class="lbl">Payment</p><h3>Pay from abroad</h3><p class="prose">We accept international payments. The payment options are confirmed with your quote.</p></div>
+</div>
+<p style="margin-top:40px"><a class="link" href="/capture-films/weddings/#gallery">See our wedding and ceremony work &rarr;</a></p>
+</div></section>
+<section class="sec stone" id="how-it-works"><div class="wrap">
+{sec_head("", "How it works", "Three steps, from abroad to the day.")}
+<ol class="steps">
+<li><h3>Tell us your plans</h3><p>Message us on WhatsApp or request a quote. Tell us the ceremony, the date, the location in Uganda and when you will be in the country.</p></li>
+<li><h3>Confirm from abroad</h3><p>We agree the coverage, live streaming and delivery with you, and you confirm the booking with payment from abroad.</p></li>
+<li><h3>Arrive and celebrate</h3><p>We coordinate with your planner and vendors, cover the day, stream it to family abroad and deliver your highlights before you fly back.</p></li>
+</ol>
+<div class="actions" style="margin-top:48px">{ext_link("Message us on WhatsApp", WHATSAPP_DIASPORA, "btn")}<a class="link" href="{QUOTE}">Get a Quote &rarr;</a></div>
+</div></section>
+<section class="sec" id="questions"><div class="wrap">
+{sec_head("", "Questions", "Booking from abroad.")}
+<div class="rows rows--sm">{_dfaq}</div>
+</div></section>
+{cta_band("Coming home for the holidays? Book early for holiday dates: message us when you know your travel dates.", "Request a quote", CTA["introduction"][1])}
+"""
+DIASPORA_LD = json_ld(
+    breadcrumb_ld(("Home", "/"), ("Synergy Capture Films", "/capture-films/"), ("Coming home from abroad", "/capture-films/diaspora/")),
+    {
+        "@type": "Service",
+        "@id": f"{SITE}/capture-films/diaspora/#service",
+        "name": "Kwanjula, Kukyala and Wedding Photography, Video and Live Streaming for Ugandans Abroad",
+        "url": f"{SITE}/capture-films/diaspora/",
+        "provider": biz_org("films"),
+        "areaServed": {"@type": "Country", "name": "Uganda"},
+        "audience": {"@type": "Audience", "audienceType": "Ugandans living abroad holding a ceremony in Uganda"},
+        "serviceType": ["Introduction Ceremony (Kwanjula) Photography and Video", "Wedding Photography and Video",
+                        "Kukyala Photography and Video", "Ceremony Live Streaming"],
+    },
+    {"@type": "FAQPage", "mainEntity": [
+        {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in DIASPORA_FAQ]},
+)
+page("/capture-films/diaspora/", "Kwanjula & Weddings for Ugandans Abroad | Synergy Capture Films",
+     "Living abroad and coming home for your Kwanjula, Kukyala or wedding? Book photography, video and live streaming from abroad. Highlights before you fly back.",
+     diaspora_body, "/capture-films/diaspora/", schema=DIASPORA_LD, og_img=og_from_item("intro-7467"), biz="films")
 
 # Videography (service page; films are published on the YouTube channel, not on this site)
 YOUTUBE = "https://www.youtube.com/@synergycapturefilms_ug"
@@ -1392,10 +1490,11 @@ prod_body = f'''
 <section class="page-head"><div class="wrap"><p class="eyebrow">Synergy Concepts Hub &middot; Products</p>
 <h1>Software products built by Synergy Concepts Hub.</h1>
 <p class="lede">Alongside client systems and creative work, Synergy Concepts Hub develops and maintains its own software products in Kampala, Uganda.</p></div></section>
+{SMA_SYNC_BAND}
 <section class="sec"><div class="wrap">
 <div class="cards">
 <div class="card" id="quickcredit"><span class="k">In use &middot; Financial systems</span><h2 class="h3">QuickCredit</h2><p>Enterprise lending and credit management platform built for lending operations, combining borrower workflows, mobile money integration, credit scoring and real-time analytics.</p><p class="small"><a class="link" href="https://quickcreditclientportal.netlify.app/home" target="_blank" rel="noopener">View QuickCredit platform &#8599;</a></p></div>
-<div class="card" id="sma-sync"><span class="k">In use &middot; Media workflows</span><h2 class="h3">SMA Sync</h2><p>Offline-first media synchronization software designed for creative production and training workflows where reliable local file synchronization is essential.</p><p class="small">Built by Synergy Concepts Hub. Used by <a class="link" href="/academy/">Synergy Multimedia Academy</a>. <!-- Internal product: do not add download, purchase, pricing or sign-up links unless Synergy decides to release it publicly. --></p></div>
+<div class="card" id="sma-sync"><span class="k">Early Access &middot; Media workflows</span><h2 class="h3">SMA Sync</h2><p>Synchronizes multicamera footage and separate sound while your cards copy, then hands an organised project to Premiere Pro, Final Cut Pro or DaVinci Resolve. In private Early Access for Windows.</p><p class="small"><a class="link" href="/downloads/sma-sync/">About SMA Sync &rarr;</a> <!-- Early Access: invitation-only. No download, installer, purchase, pricing or sign-up links on the public site, and no link to the licensing dashboard. --></p></div>
 <div class="card" id="recovery-tools"><span class="k">Coming soon</span><h2 class="h3">Creative &amp; Media Recovery Tools</h2><p>Practical utilities for creative production teams to organize, verify and recover photo and video files from studio and field shoots.</p></div>
 </div>
 <div class="prose" style="margin-top:72px">
@@ -1431,8 +1530,9 @@ PRODUCTS_LD = json_ld(
                     "@type": "SoftwareApplication",
                     "name": "SMA Sync",
                     "applicationCategory": "MultimediaApplication",
-                    "url": f"{SITE}/products/#sma-sync",
-                    "description": "Offline-first media synchronization software for creative production workflows.",
+                    "url": f"{SITE}/downloads/sma-sync/",
+                    "operatingSystem": "Windows 10, Windows 11",
+                    "description": "Synchronizes multicamera footage and separate sound while cards copy, and hands a project to Premiere Pro, Final Cut Pro or DaVinci Resolve.",
                     "creator": ORG_REF,
                 },
             },
@@ -1442,6 +1542,367 @@ PRODUCTS_LD = json_ld(
 page("/products/", "Software Products: QuickCredit & SMA Sync | Synergy Concepts",
      "Proprietary software products built by Synergy Concepts Hub in Uganda, including the QuickCredit lending platform and SMA Sync media workflow tool.",
      prod_body, "/products/", schema=PRODUCTS_LD, biz="sch")
+
+# ---------- SMA SYNC (product page, /downloads/sma-sync/ as approved) ----------
+# Early Access rule: invitation-only. No download button, installer link, pricing or sign-up, and no link to
+# licensing.synergyconceptshub.com. The page keeps SMA Sync's own dark look inside the SCH layout.
+# Screenshots: assets/img/sma-sync/ (from build 78; footage shown with permission).
+SMA_SYNC_BODY = r'''<div class="sma-sync-page" style="background: #141517; color: #ECECEA; font-family: Inter, system-ui, sans-serif">
+<!-- ===================== Hero ===================== -->
+<section style="border-bottom: 1px solid #2A2B2F">
+  <div style="max-width: 1200px; margin: 0 auto; padding: 28px 24px 72px">
+    <p style="margin: 0 0 40px; font-size: 13px; color: #8E8E89"><a href="/products/" style="color: #8E8E89; text-decoration: none">Products</a>  /  <span style="color: #ECECEA">SMA Sync</span></p>
+    <div style="display: flex; flex-wrap: wrap; gap: 56px; align-items: center">
+      <div style="flex: 1 1 440px; min-width: 0; display: flex; flex-direction: column; gap: 24px">
+        <div style="display: flex; align-items: center; gap: 14px">
+          <svg width="52" height="52" viewBox="0 0 64 64" aria-hidden="true">
+            <rect width="64" height="64" fill="#1C1D20"></rect>
+            <rect x="9.3" y="18.65" width="3.4" height="5.7" fill="#FF6A00"></rect><rect x="14.55" y="15.61" width="3.4" height="11.78" fill="#FF6A00"></rect><rect x="19.8" y="17.23" width="3.4" height="8.55" fill="#FF6A00"></rect><rect x="25.05" y="12.47" width="3.4" height="18.05" fill="#FF6A00"></rect><rect x="30.3" y="14.85" width="3.4" height="13.3" fill="#FF6A00"></rect><rect x="35.55" y="12" width="3.4" height="19" fill="#FF6A00"></rect><rect x="40.8" y="16.27" width="3.4" height="10.45" fill="#FF6A00"></rect><rect x="46.05" y="13.9" width="3.4" height="15.2" fill="#FF6A00"></rect><rect x="51.3" y="17.89" width="3.4" height="7.22" fill="#FF6A00"></rect>
+            <rect x="9.3" y="39.65" width="3.4" height="5.7" fill="#ECECEA"></rect><rect x="14.55" y="36.61" width="3.4" height="11.78" fill="#ECECEA"></rect><rect x="19.8" y="38.23" width="3.4" height="8.55" fill="#ECECEA"></rect><rect x="25.05" y="33.48" width="3.4" height="18.05" fill="#ECECEA"></rect><rect x="30.3" y="35.85" width="3.4" height="13.3" fill="#ECECEA"></rect><rect x="35.55" y="33" width="3.4" height="19" fill="#ECECEA"></rect><rect x="40.8" y="37.27" width="3.4" height="10.45" fill="#ECECEA"></rect><rect x="46.05" y="34.9" width="3.4" height="15.2" fill="#ECECEA"></rect><rect x="51.3" y="38.89" width="3.4" height="7.22" fill="#ECECEA"></rect>
+          </svg>
+          <div style="font-family: Sora, Inter, system-ui, sans-serif; line-height: 1">
+            <div style="font-weight: 700; font-size: 26px; letter-spacing: 0.06em">SMA</div>
+            <div style="font-weight: 500; font-size: 22px; letter-spacing: 0.32em; color: #FF6A00; margin-top: 4px">SYNC</div>
+          </div>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 10px">
+          <span style="border: 1px solid #FF6A00; color: #FF8A3D; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; padding: 6px 10px">EARLY ACCESS — PRIVATE TESTING</span>
+          <span style="border: 1px solid #3A3B40; color: #A3A39E; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; padding: 6px 10px">WINDOWS</span>
+        </div>
+        <h1 style="margin: 0; font-family: Sora, Inter, system-ui, sans-serif; font-weight: 700; font-size: clamp(2.4rem, 5vw, 4rem); line-height: 1.04; letter-spacing: -0.01em">Synchronize intelligently.<br>Edit freely. <span style="color: #FF6A00">Stay in sync.</span></h1>
+        <p style="margin: 0; font-size: 18px; line-height: 1.6; color: #C4C4BF; max-width: 34rem">Multicamera footage and separate sound, synchronized while your cards are still copying, then handed straight to Premiere Pro, Final Cut Pro or DaVinci Resolve.</p>
+        <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 8px">
+          <a href="/contact/?service=products" style="background: #FF6A00; color: #141517; font-weight: 600; font-size: 15px; padding: 14px 22px; text-decoration: none">Ask about Early Access</a>
+          <a href="#early-access" style="border: 1px solid #3A3B40; color: #ECECEA; font-weight: 500; font-size: 15px; padding: 13px 20px; text-decoration: none">How Early Access works</a>
+          <a href="#film" style="color: #FF8A3D; font-weight: 500; font-size: 15px; padding: 13px 4px; text-decoration: none">▶ Watch the 2-minute film</a>
+        </div>
+        <p style="margin: 0; font-size: 13px; color: #8E8E89">Invitation-only. There's no public download during Early Access.</p>
+      </div>
+
+      <!-- hero visual: tracks lined up by sound -->
+      <div role="img" aria-label="Three cameras and one audio recorder, lined up by their sound on a shared timeline" style="flex: 1 1 460px; min-width: 0; background: #1C1D20; border: 1px solid #2A2B2F; padding: 24px">
+        <div style="display: flex; justify-content: space-between; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; color: #8E8E89; padding-left: 96px; margin-bottom: 14px">
+          <span>14:02</span><span>14:03</span><span>14:04</span><span>14:05</span>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 10px">
+            <div style="display: flex; align-items: center; gap: 12px">
+              <span style="width: 84px; flex: none; font-size: 13px; color: #C4C4BF">EOS R6</span>
+              <div style="flex: 1; min-width: 0; height: 40px; background: #232428; position: relative; overflow: hidden">
+                <div style="position:absolute;top:0;bottom:0;left:6%;width:38%;background:#FF6A00;display:flex;align-items:center;padding-left:6px;overflow:hidden"><span style="display:inline-block;width:2px;margin-right:3px;height:17px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:7px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:24px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:16px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:20px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:10px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:8px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:28px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:17px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:14px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:9px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:7px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:29px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:16px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:9px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:17px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:6px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:27px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:14px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:8px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:24px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:8px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:23px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:9px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:12px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:28px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:9px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:17px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:9px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:14px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:30px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:10px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:9px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:16px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:14px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:28px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:9px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:10px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:21px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:13px;background:#2A1404;opacity:.85"></span></div>
+              </div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 12px">
+              <span style="width: 84px; flex: none; font-size: 13px; color: #C4C4BF">Camera B</span>
+              <div style="flex: 1; min-width: 0; height: 40px; background: #232428; position: relative; overflow: hidden">
+                <div style="position:absolute;top:0;bottom:0;left:24%;width:50%;background:#FF6A00;display:flex;align-items:center;padding-left:6px;overflow:hidden"><span style="display:inline-block;width:2px;margin-right:3px;height:15px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:21px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:16px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:20px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:6px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:21px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:24px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:13px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:12px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:9px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:24px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:25px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:10px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:9px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:12px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:24px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:22px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:7px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:17px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:15px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:23px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:18px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:6px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:23px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:18px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:19px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:11px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:7px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:27px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:19px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:14px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:9px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:6px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:29px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:18px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:9px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:17px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:8px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:27px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:14px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:8px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:24px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:10px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:22px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:9px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:11px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:28px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:11px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:16px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:9px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:12px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:30px;background:#2A1404;opacity:.85"></span></div>
+              </div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 12px">
+              <span style="width: 84px; flex: none; font-size: 13px; color: #C4C4BF">Drone</span>
+              <div style="flex: 1; min-width: 0; height: 40px; background: #232428; position: relative; overflow: hidden">
+                <div style="position:absolute;top:0;bottom:0;left:55%;width:22%;background:#C9661F;display:flex;align-items:center;padding-left:6px;overflow:hidden"><span style="display:inline-block;width:2px;margin-right:3px;height:8px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:26px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:10px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:12px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:26px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:6px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:20px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:7px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:15px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:29px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:7px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:12px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:12px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:17px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:29px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:8px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:7px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:18px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:16px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:26px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:7px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:14px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:22px;background:#2A1404;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:14px;background:#2A1404;opacity:.85"></span></div>
+              </div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 12px">
+              <span style="width: 84px; flex: none; font-size: 13px; color: #C4C4BF">Recorder</span>
+              <div style="flex: 1; min-width: 0; height: 40px; background: #232428; position: relative; overflow: hidden">
+                <div style="position:absolute;top:0;bottom:0;left:2%;width:94%;background:#3FB57A;display:flex;align-items:center;padding-left:6px;overflow:hidden"><span style="display:inline-block;width:2px;margin-right:3px;height:19px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:6px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:21px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:14px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:22px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:13px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:8px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:27px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:16px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:17px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:6px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:9px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:29px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:16px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:11px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:14px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:8px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:29px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:14px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:6px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:21px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:6px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:25px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:11px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:11px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:26px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:7px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:20px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:7px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:14px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:29px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:9px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:12px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:13px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:15px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:29px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:9px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:7px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:19px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:15px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:26px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:8px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:14px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:23px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:13px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:20px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:7px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:19px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:26px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:10px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:12px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:10px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:22px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:27px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:8px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:8px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:14px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:22px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:24px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:6px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:16px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:18px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:20px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:19px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:6px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:22px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:21px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:17px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:11px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:7px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:26px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:21px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:12px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:9px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:9px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:27px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:20px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:8px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:17px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:11px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:25px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:16px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:7px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:24px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:13px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:21px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:10px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:9px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:28px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:14px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:15px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:9px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:10px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:30px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:14px;background:#0F2A1C;opacity:.85"></span><span style="display:inline-block;width:2px;margin-right:3px;height:9px;background:#0F2A1C;opacity:.85"></span></div>
+              </div>
+            </div>
+
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 18px; font-size: 13px; color: #A3A39E">
+          <span style="display: flex; align-items: center; gap: 8px"><span style="width: 8px; height: 8px; background: #3FB57A; display: inline-block"></span>Locked by sound</span>
+          <span>3 cameras · 1 recorder · lined up to the frame</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== The film ===================== -->
+<section id="film" style="border-bottom: 1px solid #2A2B2F; background: #18191B">
+  <div style="max-width: 1200px; margin: 0 auto; padding: 72px 24px">
+    <p style="margin: 0 0 12px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; letter-spacing: 0.12em; color: #FF8A3D">THE FILM · 2 MINUTES</p>
+    <h2 style="margin: 0 0 28px; font-family: Sora, Inter, system-ui, sans-serif; font-size: clamp(1.8rem, 3vw, 2.5rem); line-height: 1.15; max-width: 44rem">From the camera card to a cut, in two minutes.</h2>
+    <video src="/assets/video/sma-sync-film.mp4" poster="/assets/img/sma-sync/sma-sync-film-poster.jpg" controls playsinline preload="none" width="1920" height="1080" aria-label="SMA Sync product film, 2 minutes 16 seconds, with voice-over and captions: copying and proving the cards, syncing, messy shoots, reviewing the day, the hand-over to Premiere Pro, Check Premiere and Sync Guard, and keeping footage private" style="display: block; width: 100%; height: auto; border: 1px solid #2A2B2F; background: #141517; box-shadow: 0 30px 80px rgba(0,0,0,0.45)"></video>
+    <p style="margin: 10px 0 0; font-size: 13px; color: #8E8E89">With voice-over and on-screen captions. 10.6 MB.</p>
+  </div>
+</section>
+
+<!-- ===================== What it does: three steps in a row, no boxes ===================== -->
+<section style="border-bottom: 1px solid #2A2B2F">
+  <div style="max-width: 1200px; margin: 0 auto; padding: 80px 24px">
+    <p style="margin: 0 0 12px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; letter-spacing: 0.12em; color: #FF8A3D">WHAT IT DOES</p>
+    <h2 style="margin: 0 0 16px; font-family: Sora, Inter, system-ui, sans-serif; font-size: clamp(1.8rem, 3vw, 2.5rem); line-height: 1.15; max-width: 44rem">From the camera cards to a synchronized timeline, ready to cut.</h2>
+    <p style="margin: 0 0 48px; font-size: 17px; line-height: 1.6; color: #C4C4BF; max-width: 44rem">By the time the last card has copied, the sync is usually done.</p>
+    <ol style="margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 32px 48px">
+      <li style="display: flex; flex-direction: column; gap: 10px; padding-top: 18px; border-top: 1px solid #3A3B40">
+        <span style="font-family: Sora, Inter, system-ui, sans-serif; font-weight: 700; font-size: 40px; line-height: 1; color: #FF6A00">1</span>
+        <h3 style="margin: 0; font-family: Sora, Inter, system-ui, sans-serif; font-size: 20px">Copy and check each card</h3>
+        <p style="margin: 0; font-size: 15px; line-height: 1.6; color: #A3A39E">Each card is copied to your footage drive and proved against the card, with an optional second copy to a backup drive. The sound is read as it copies.</p>
+      </li>
+      <li style="display: flex; flex-direction: column; gap: 10px; padding-top: 18px; border-top: 1px solid #3A3B40">
+        <span style="font-family: Sora, Inter, system-ui, sans-serif; font-weight: 700; font-size: 40px; line-height: 1; color: #FF6A00">2</span>
+        <h3 style="margin: 0; font-family: Sora, Inter, system-ui, sans-serif; font-size: 20px">Line everything up</h3>
+        <p style="margin: 0; font-size: 15px; line-height: 1.6; color: #A3A39E">Sound first, checked against every camera's clock, with the clock to fall back on when a clip has no usable sound. No clapper or timecode needed.</p>
+      </li>
+      <li style="display: flex; flex-direction: column; gap: 10px; padding-top: 18px; border-top: 1px solid #3A3B40">
+        <span style="font-family: Sora, Inter, system-ui, sans-serif; font-weight: 700; font-size: 40px; line-height: 1; color: #FF6A00">3</span>
+        <h3 style="margin: 0; font-family: Sora, Inter, system-ui, sans-serif; font-size: 20px">Hand over a project</h3>
+        <p style="margin: 0; font-size: 15px; line-height: 1.6; color: #A3A39E">One click opens an organised project in Premiere Pro, or exports one for Final Cut Pro and DaVinci Resolve, with the day split into moments.</p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<!-- ===================== How it syncs: a ruled list, not cards ===================== -->
+<section style="border-bottom: 1px solid #2A2B2F; background: #18191B">
+  <div style="max-width: 1200px; margin: 0 auto; padding: 80px 24px">
+    <p style="margin: 0 0 12px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; letter-spacing: 0.12em; color: #FF8A3D">HOW IT SYNCS</p>
+    <h2 style="margin: 0 0 16px; font-family: Sora, Inter, system-ui, sans-serif; font-size: clamp(1.8rem, 3vw, 2.5rem); line-height: 1.15; max-width: 48rem">Sound is the first method, not the only one.</h2>
+    <p style="margin: 0 0 40px; font-size: 17px; line-height: 1.6; color: #C4C4BF; max-width: 48rem">When the sound is clear, SMA Sync locks clips by their audio. When it isn't, the clip isn't dropped: it's placed with the strongest evidence available, and the timeline shows which.</p>
+    <dl style="margin: 0; border-top: 1px solid #2A2B2F">
+      <div style="display: flex; flex-wrap: wrap; gap: 6px 40px; padding: 24px 0; border-bottom: 1px solid #2A2B2F">
+        <dt style="flex: 0 0 280px; min-width: 0"><span style="display: block; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; color: #FF8A3D; margin-bottom: 6px">SOUND</span><strong style="font-family: Sora, Inter, system-ui, sans-serif; font-size: 19px">Whole-length sound matching</strong></dt>
+        <dd style="margin: 0; flex: 1 1 420px; min-width: 0; font-size: 15px; line-height: 1.6; color: #A3A39E">Every clip is searched against the full length of every other camera and recorder, not just a few seconds either side. Long gaps between takes don't stop a match.</dd>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 6px 40px; padding: 24px 0; border-bottom: 1px solid #2A2B2F">
+        <dt style="flex: 0 0 280px; min-width: 0"><span style="display: block; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; color: #FF8A3D; margin-bottom: 6px">SOUND + CLOCK</span><strong style="font-family: Sora, Inter, system-ui, sans-serif; font-size: 19px">Each camera's clock as a second opinion</strong></dt>
+        <dd style="margin: 0; flex: 1 1 420px; min-width: 0; font-size: 15px; line-height: 1.6; color: #A3A39E">SMA Sync learns how far each camera's clock is from the others. A weak sound match that agrees with the clock is accepted; one that strongly disagrees is flagged for you instead of being trusted blindly.</dd>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 6px 40px; padding: 24px 0; border-bottom: 1px solid #2A2B2F">
+        <dt style="flex: 0 0 280px; min-width: 0"><span style="display: block; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; color: #FF8A3D; margin-bottom: 6px">CLOCK</span><strong style="font-family: Sora, Inter, system-ui, sans-serif; font-size: 19px">No usable sound? Placed by the clock</strong></dt>
+        <dd style="margin: 0; flex: 1 1 420px; min-width: 0; font-size: 15px; line-height: 1.6; color: #A3A39E">Clips with no sound, or too little to match, are placed from the camera's own clock, corrected by what the matched clips taught it. Even a camera set to another time zone is caught.</dd>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 6px 40px; padding: 24px 0; border-bottom: 1px solid #2A2B2F">
+        <dt style="flex: 0 0 280px; min-width: 0"><span style="display: block; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; color: #FF8A3D; margin-bottom: 6px">BY HAND</span><strong style="font-family: Sora, Inter, system-ui, sans-serif; font-size: 19px">You have the final say</strong></dt>
+        <dd style="margin: 0; flex: 1 1 420px; min-width: 0; font-size: 15px; line-height: 1.6; color: #A3A39E">Any clip can be moved by hand in SMA Sync's timeline, and it stays where you put it.</dd>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 6px 40px; padding: 24px 0; border-bottom: 1px solid #2A2B2F">
+        <dt style="flex: 0 0 280px; min-width: 0"><span style="display: block; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; color: #FF8A3D; margin-bottom: 6px">ALWAYS ON</span><strong style="font-family: Sora, Inter, system-ui, sans-serif; font-size: 19px">Drift corrected along long clips</strong></dt>
+        <dd style="margin: 0; flex: 1 1 420px; min-width: 0; font-size: 15px; line-height: 1.6; color: #A3A39E">Camera clocks run slightly fast or slow, often a frame or two per hour. SMA Sync measures each camera's drift against the recorder, so a speech or ceremony stays in sync to the end, not just at the start.</dd>
+      </div>
+    </dl>
+    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; margin-top: 28px; font-size: 14px; color: #C4C4BF">
+      <span style="color: #8E8E89">Every clip shows how it was placed:</span>
+      <span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 10px; background: #2E7556; display: inline-block"></span>Synced by sound</span>
+      <span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 10px; background: #2A6F78; display: inline-block"></span>Sound, confirmed by clock</span>
+      <span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 10px; background: #8F6420; display: inline-block"></span>Placed by clock</span>
+      <span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 10px; background: #933838; display: inline-block"></span>Check this</span>
+      <span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 10px; background: #5E5390; display: inline-block"></span>Placed by hand</span>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== Real-world footage: plain two-column list ===================== -->
+<section style="border-bottom: 1px solid #2A2B2F">
+  <div style="max-width: 1200px; margin: 0 auto; padding: 80px 24px; display: flex; flex-wrap: wrap; gap: 48px">
+    <div style="flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+      <p style="margin: 0; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; letter-spacing: 0.12em; color: #FF8A3D">REAL-WORLD FOOTAGE</p>
+      <h2 style="margin: 0; font-family: Sora, Inter, system-ui, sans-serif; font-size: clamp(1.8rem, 3vw, 2.5rem); line-height: 1.15">Messy shoots welcome.</h2>
+      <p style="margin: 0; font-size: 17px; line-height: 1.6; color: #C4C4BF">Real events don't arrive as tidy matching files. SMA Sync is built for the day as it was actually shot.</p>
+    </div>
+    <ul style="flex: 2 1 560px; min-width: 0; margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 26px 40px">
+      <li><strong style="display: block; font-size: 16px; margin-bottom: 6px">HD, 4K and mixed resolutions</strong><span style="font-size: 15px; line-height: 1.6; color: #A3A39E">Syncing works on sound and time, not pixels. A 4K shoot gives you 4K sequences.</span></li>
+      <li><strong style="display: block; font-size: 16px; margin-bottom: 6px">Mixed frame rates</strong><span style="font-size: 15px; line-height: 1.6; color: #A3A39E">Cameras at different frame rates on the same day, in one timeline. Phone footage with a variable frame rate is recognised and noted.</span></li>
+      <li><strong style="display: block; font-size: 16px; margin-bottom: 6px">Short clips</strong><span style="font-size: 15px; line-height: 1.6; color: #A3A39E">Quick cutaways and seconds-long grabs are matched when their sound allows, and placed by the camera's clock when it doesn't.</span></li>
+      <li><strong style="display: block; font-size: 16px; margin-bottom: 6px">Slow motion</strong><span style="font-size: 15px; line-height: 1.6; color: #A3A39E">Recognised by its frame rate, placed where it was recorded, and marked, because it plays longer than the moment it captured.</span></li>
+      <li><strong style="display: block; font-size: 16px; margin-bottom: 6px">Phones, drones and silent cameras</strong><span style="font-size: 15px; line-height: 1.6; color: #A3A39E">Phones are recognised by their file names, silent angles are placed by clock, and a clock set to the wrong time zone is caught.</span></li>
+      <li><strong style="display: block; font-size: 16px; margin-bottom: 6px">Many cards, many folders</strong><span style="font-size: 15px; line-height: 1.6; color: #A3A39E">Footage split across cards and folders is gathered by device, so each camera is one angle however many cards it filled.</span></li>
+      <li><strong style="display: block; font-size: 16px; margin-bottom: 6px">Stray clips set aside</strong><span style="font-size: 15px; line-height: 1.6; color: #A3A39E">A clip from another day, or a camera whose clock was never set, isn't stretched across your timeline. It's set aside, with the reason.</span></li>
+      <li><strong style="display: block; font-size: 16px; margin-bottom: 6px">Card after card</strong><span style="font-size: 15px; line-height: 1.6; color: #A3A39E">Finish one card, insert the next. The previous one keeps being checked in the background.</span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ===================== Delivered ready to cut ===================== -->
+<section style="border-bottom: 1px solid #2A2B2F; background: #18191B">
+  <div style="max-width: 1200px; margin: 0 auto; padding: 80px 24px">
+    <p style="margin: 0 0 12px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; letter-spacing: 0.12em; color: #FF8A3D">DELIVERED READY TO CUT</p>
+    <h2 style="margin: 0 0 16px; font-family: Sora, Inter, system-ui, sans-serif; font-size: clamp(1.8rem, 3vw, 2.5rem); line-height: 1.15; max-width: 50rem">Not just a synced timeline. A head start on the edit.</h2>
+    <p style="margin: 0 0 44px; font-size: 17px; line-height: 1.6; color: #C4C4BF; max-width: 50rem">SMA Sync splits the day into moments and, if you want them, prepares first cuts. Tick what goes into the project before you send it.</p>
+    <div style="display: flex; flex-wrap: wrap; gap: 48px; align-items: flex-start">
+      <dl style="flex: 1 1 460px; min-width: 0; margin: 0; border-top: 1px solid #2A2B2F">
+        <div style="padding: 18px 0; border-bottom: 1px solid #2A2B2F"><dt style="font-family: Sora, Inter, system-ui, sans-serif; font-weight: 600; font-size: 18px; margin-bottom: 6px">Full Day</dt><dd style="margin: 0; font-size: 15px; line-height: 1.6; color: #A3A39E">Every camera and recorder lined up from first clip to last, for scrubbing the day or cutting long-form.</dd></div>
+        <div style="padding: 18px 0; border-bottom: 1px solid #2A2B2F"><dt style="font-family: Sora, Inter, system-ui, sans-serif; font-weight: 600; font-size: 18px; margin-bottom: 6px">A sequence per moment</dt><dd style="margin: 0; font-size: 15px; line-height: 1.6; color: #A3A39E">The ceremony, the speeches, the first dance, each starting at 00:00. Rename, split or remove moments first; the names become your sequence names.</dd></div>
+        <div style="padding: 18px 0; border-bottom: 1px solid #2A2B2F"><dt style="font-family: Sora, Inter, system-ui, sans-serif; font-weight: 600; font-size: 18px; margin-bottom: 6px">Rough cuts</dt><dd style="margin: 0; font-size: 15px; line-height: 1.6; color: #A3A39E">A first cut between the angles for each moment, guided by what was said and the key moments. Watch it in SMA Sync before you send it.</dd></div>
+        <div style="padding: 18px 0; border-bottom: 1px solid #2A2B2F"><dt style="font-family: Sora, Inter, system-ui, sans-serif; font-weight: 600; font-size: 18px; margin-bottom: 6px">Highlight draft</dt><dd style="margin: 0; font-size: 15px; line-height: 1.6; color: #A3A39E">Key moments, quotes and pictures from across the day, in the order they happened, at 1, 3 or 5 minutes.</dd></div>
+        <div style="padding: 18px 0; border-bottom: 1px solid #2A2B2F"><dt style="font-family: Sora, Inter, system-ui, sans-serif; font-weight: 600; font-size: 18px; margin-bottom: 6px">The right sound for each moment</dt><dd style="margin: 0; font-size: 15px; line-height: 1.6; color: #A3A39E">Hear every source for a moment and see which is clearest. Your choice goes on A1/A2; the camera sound stays in the sequence, switched off.</dd></div>
+        <div style="padding: 18px 0; border-bottom: 1px solid #2A2B2F"><dt style="font-family: Sora, Inter, system-ui, sans-serif; font-weight: 600; font-size: 18px; margin-bottom: 6px">Premiere Pro, Final Cut Pro or DaVinci Resolve</dt><dd style="margin: 0; font-size: 15px; line-height: 1.6; color: #A3A39E">Premiere gets a native project in one click. For Final Cut Pro and DaVinci Resolve, the same sequences are exported as one FCPXML file: File → Import → XML in Final Cut, File → Import → Timeline in Resolve.</dd></div>
+      </dl>
+      <div style="flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+        <div role="img" aria-label="Premiere Pro project panel as SMA Sync delivers it: Full Day, Moments, Rough cuts and Highlights folders, and Media with a bin per camera" style="background: #1C1D20; border: 1px solid #2A2B2F; font-size: 13px">
+          <div style="padding: 10px 16px; border-bottom: 1px solid #2A2B2F; color: #8E8E89; font-size: 12px; display: flex; justify-content: space-between"><span>Project: Saturday wedding.prproj</span><span>Premiere Pro</span></div>
+          <div style="padding: 12px 16px; display: flex; flex-direction: column; gap: 7px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12.5px; color: #C4C4BF">
+            <span><span style="color: #FF6A00">▭</span>  Full Day <span style="color: #8E8E89">· 9:42:10 · 412 clips</span></span>
+            <span><span style="color: #8E8E89">▾</span> Moments <span style="color: #8E8E89">· 5 sequences</span></span>
+            <span style="padding-left: 22px"><span style="color: #FF6A00">▭</span>  01 Getting ready</span>
+            <span style="padding-left: 22px"><span style="color: #FF6A00">▭</span>  02 Ceremony <span style="color: #8E8E89">· chosen sound</span></span>
+            <span style="padding-left: 22px; color: #8E8E89">…</span>
+            <span><span style="color: #8E8E89">▾</span> Rough cuts <span style="color: #8E8E89">· cut between cameras</span></span>
+            <span style="padding-left: 22px"><span style="color: #FF6A00">▭</span>  02 Ceremony – rough cut <span style="color: #8E8E89">· 64 shots</span></span>
+            <span><span style="color: #8E8E89">▾</span> Highlights</span>
+            <span style="padding-left: 22px"><span style="color: #FF6A00">▭</span>  Highlight draft <span style="color: #8E8E89">· 3:00</span></span>
+            <span><span style="color: #8E8E89">▾</span> Media <span style="color: #8E8E89">· a bin per camera</span></span>
+            <span style="padding-left: 22px"><span style="color: #8E8E89">▹</span>  Camera A · Camera B · Drone · Phone · Recorder</span>
+          </div>
+        </div>
+        <h3 style="margin: 8px 0 0; font-family: Sora, Inter, system-ui, sans-serif; font-size: 22px; line-height: 1.25">A clean hand-over inside Premiere Pro</h3>
+        <p style="margin: 0; font-size: 15px; line-height: 1.65; color: #A3A39E">The SMA Sync panel builds the project inside Premiere, so it opens as a native, organised project: sequences in folders, footage in a bin per camera, every clip linked to its media. Clips are stored once, so the extra sequences add no weight. The project sits in the job's footage folder under <span style="font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 13px; color: #ECECEA">SMA Sync\Project Files</span>, so the whole job moves as one folder.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== After the hand-over: real screenshot + two text columns ===================== -->
+<section style="border-bottom: 1px solid #2A2B2F">
+  <div style="max-width: 1200px; margin: 0 auto; padding: 80px 24px">
+    <p style="margin: 0 0 12px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; letter-spacing: 0.12em; color: #FF8A3D">AFTER THE HAND-OVER</p>
+    <h2 style="margin: 0 0 16px; font-family: Sora, Inter, system-ui, sans-serif; font-size: clamp(1.8rem, 3vw, 2.5rem); line-height: 1.15; max-width: 50rem">SMA Sync doesn't stop at the export. It stays with your edit.</h2>
+    <p style="margin: 0 0 36px; font-size: 17px; line-height: 1.6; color: #C4C4BF; max-width: 50rem">Most sync tools hand over a file and are done. SMA Sync keeps track of the timeline it sent, so it can see what has happened in Premiere Pro since, and help you keep the edit in sync.</p>
+    <figure style="margin: 0 0 44px">
+      <img src="/assets/img/sma-sync/check-premiere.png" alt="SMA Sync's Check Premiere view: the sent project, Sync Guard reporting everything in sync, and the editor's four changes listed as moved, cut into pieces and removed" style="display: block; width: 100%; height: auto; border: 1px solid #2A2B2F">
+      <figcaption style="margin-top: 10px; font-size: 13px; color: #8E8E89">Check Premiere after an edit: four changes by the editor found and kept as the editor made them; Sync Guard confirms the rest is still in sync.</figcaption>
+    </figure>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 40px 56px">
+      <div style="display: flex; flex-direction: column; gap: 14px">
+        <h3 style="margin: 0; font-family: Sora, Inter, system-ui, sans-serif; font-size: 24px">Check Premiere</h3>
+        <p style="margin: 0; font-size: 16px; line-height: 1.6; color: #C4C4BF">One click reads your Premiere project back and shows what has changed since it was sent: what you changed in the edit, and what changed in SMA Sync.</p>
+        <ol style="list-style: decimal; margin: 0; padding: 0 0 0 20px; display: flex; flex-direction: column; gap: 10px; font-size: 15px; line-height: 1.6; color: #A3A39E">
+          <li><strong style="color: #ECECEA">Look without touching.</strong> Checking only reads the project.</li>
+          <li><strong style="color: #ECECEA">Your edits stay yours.</strong> Every difference is a proposal you tick or leave; moves, cuts and removals you made are kept.</li>
+          <li><strong style="color: #ECECEA">Apply safely.</strong> Premiere saves first and a copy of the project is kept. Only ticked edits are made, each on its exact clip, and every clip is checked again afterwards.</li>
+        </ol>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 14px">
+        <h3 style="margin: 0; font-family: Sora, Inter, system-ui, sans-serif; font-size: 24px">Sync Guard</h3>
+        <p style="margin: 0; font-size: 16px; line-height: 1.6; color: #C4C4BF">A trim, a nudge or a ripple edit can knock a clip a few frames out of sync with its sound without anyone noticing until the review. Sync Guard notices.</p>
+        <ol style="list-style: decimal; margin: 0; padding: 0 0 0 20px; display: flex; flex-direction: column; gap: 10px; font-size: 15px; line-height: 1.6; color: #A3A39E">
+          <li><strong style="color: #ECECEA">Finds slipped clips</strong> by comparing where SMA Sync placed them with where they sit now.</li>
+          <li><strong style="color: #ECECEA">Slips them back</strong>, each correction shown first and applied with the same safe steps.</li>
+          <li><strong style="color: #ECECEA">Watches while you edit</strong>, if you turn it on: a look every 10 minutes while Premiere Pro is open.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== The interface ===================== -->
+<section style="border-bottom: 1px solid #2A2B2F; background: #18191B">
+  <div style="max-width: 1200px; margin: 0 auto; padding: 80px 24px">
+    <p style="margin: 0 0 12px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; letter-spacing: 0.12em; color: #FF8A3D">THE INTERFACE</p>
+    <h2 style="margin: 0 0 16px; font-family: Sora, Inter, system-ui, sans-serif; font-size: clamp(1.8rem, 3vw, 2.5rem); line-height: 1.15; max-width: 48rem">A professional workspace that's a pleasure to use.</h2>
+    <p style="margin: 0 0 36px; font-size: 17px; line-height: 1.6; color: #C4C4BF; max-width: 48rem">Dark and calm like an edit suite, with nothing that isn't about the job. Every step says what it's doing, and every result says how sure it is.</p>
+
+    <figure style="margin: 0 0 40px">
+      <video src="/assets/video/sma-sync-tour.mp4" poster="/assets/img/sma-sync/sma-sync-tour-poster.jpg" autoplay muted loop playsinline preload="metadata" width="1920" height="1080" aria-label="A 26-second silent tour of SMA Sync made from real screenshots: the timeline with every camera and recorder lined up by sound, the sound choice for a moment, and Check Premiere after an edit" style="display: block; width: 100%; height: auto; border: 1px solid #2A2B2F; box-shadow: 0 30px 80px rgba(0,0,0,0.45); background: #141517"></video>
+      <script>(function(){var v=document.currentScript.previousElementSibling;if(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches){v.removeAttribute('autoplay');v.pause();v.controls=true;}})();</script>
+      <figcaption style="margin-top: 10px; font-size: 13px; color: #8E8E89">A short tour of SMA Sync, made from real screenshots: a 4-hour shoot lined up by sound (green clips synced by sound, amber ones placed by their clock and flagged for a look), the sound choice for a moment, and Check Premiere after an edit.</figcaption>
+    </figure>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 28px 40px">
+      <div><strong style="display: block; font-size: 16px; margin-bottom: 6px">One row per device</strong><span style="font-size: 15px; line-height: 1.6; color: #A3A39E">Cameras and recorders each get their own track, named after the device.</span></div>
+      <div><strong style="display: block; font-size: 16px; margin-bottom: 6px">The day in moments</strong><span style="font-size: 15px; line-height: 1.6; color: #A3A39E">Jump straight to the ceremony or the speeches, and search what was said.</span></div>
+      <div><strong style="display: block; font-size: 16px; margin-bottom: 6px">Live progress</strong><span style="font-size: 15px; line-height: 1.6; color: #A3A39E">Copying, proving and syncing each show their progress as they happen.</span></div>
+      <div><strong style="display: block; font-size: 16px; margin-bottom: 6px">Plain answers</strong><span style="font-size: 15px; line-height: 1.6; color: #A3A39E">Every flagged clip says why, in plain words, and what to check. No error codes.</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== Why it matters ===================== -->
+<section style="border-bottom: 1px solid #2A2B2F">
+  <div style="max-width: 1200px; margin: 0 auto; padding: 72px 24px">
+    <ul style="margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 32px 40px">
+      <li style="border-left: 2px solid #FF6A00; padding-left: 18px"><strong style="display: block; font-family: Sora, Inter, system-ui, sans-serif; font-size: 20px; margin-bottom: 6px">Start editing sooner</strong><span style="font-size: 15px; line-height: 1.6; color: #A3A39E">Synchronization happens during the copy, not after it.</span></li>
+      <li style="border-left: 2px solid #FF6A00; padding-left: 18px"><strong style="display: block; font-family: Sora, Inter, system-ui, sans-serif; font-size: 20px; margin-bottom: 6px">Fewer manual fixes</strong><span style="font-size: 15px; line-height: 1.6; color: #A3A39E">Footage is matched across all cameras and recorders, and doubtful clips are flagged.</span></li>
+      <li style="border-left: 2px solid #FF6A00; padding-left: 18px"><strong style="display: block; font-family: Sora, Inter, system-ui, sans-serif; font-size: 20px; margin-bottom: 6px">Safer media</strong><span style="font-size: 15px; line-height: 1.6; color: #A3A39E">Verified copies, an optional backup, and nothing on the card is ever changed.</span></li>
+      <li style="border-left: 2px solid #FF6A00; padding-left: 18px"><strong style="display: block; font-family: Sora, Inter, system-ui, sans-serif; font-size: 20px; margin-bottom: 6px">Your files stay yours</strong><span style="font-size: 15px; line-height: 1.6; color: #A3A39E">SMA Sync never deletes or locks your footage or projects.</span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ===================== Requirements + Early Access ===================== -->
+<section id="early-access" style="border-bottom: 1px solid #2A2B2F; background: #18191B">
+  <div style="max-width: 1200px; margin: 0 auto; padding: 80px 24px; display: flex; flex-wrap: wrap; gap: 56px">
+    <div style="flex: 1 1 440px; min-width: 0">
+      <p style="margin: 0 0 12px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; letter-spacing: 0.12em; color: #FF8A3D">SYSTEM REQUIREMENTS</p>
+      <h2 style="margin: 0 0 28px; font-family: Sora, Inter, system-ui, sans-serif; font-size: 28px">What you need</h2>
+      <dl style="margin: 0; border-top: 1px solid #2A2B2F">
+        <div style="display: flex; flex-wrap: wrap; gap: 4px 24px; padding: 16px 0; border-bottom: 1px solid #2A2B2F"><dt style="flex: 0 0 150px; color: #8E8E89; font-size: 14px">System</dt><dd style="margin: 0; flex: 1 1 220px; font-size: 15px; line-height: 1.55">Windows 10 or Windows 11, 64-bit. No administrator rights needed to install.</dd></div>
+        <div style="display: flex; flex-wrap: wrap; gap: 4px 24px; padding: 16px 0; border-bottom: 1px solid #2A2B2F"><dt style="flex: 0 0 150px; color: #8E8E89; font-size: 14px">Editing software</dt><dd style="margin: 0; flex: 1 1 220px; font-size: 15px; line-height: 1.55">Premiere Pro (tested with Premiere Pro 2026; versions from 2020 onward should work, tell us if yours doesn't). Or Final Cut Pro or DaVinci Resolve, through FCPXML.</dd></div>
+        <div style="display: flex; flex-wrap: wrap; gap: 4px 24px; padding: 16px 0; border-bottom: 1px solid #2A2B2F"><dt style="flex: 0 0 150px; color: #8E8E89; font-size: 14px">Computer</dt><dd style="margin: 0; flex: 1 1 220px; font-size: 15px; line-height: 1.55">If it runs Premiere Pro comfortably, it runs SMA Sync. A graphics card with Vulkan support speeds up speech search, but isn't required.</dd></div>
+        <div style="display: flex; flex-wrap: wrap; gap: 4px 24px; padding: 16px 0; border-bottom: 1px solid #2A2B2F"><dt style="flex: 0 0 150px; color: #8E8E89; font-size: 14px">Disk space</dt><dd style="margin: 0; flex: 1 1 220px; font-size: 15px; line-height: 1.55">About 550 MB for SMA Sync, plus room for your footage.</dd></div>
+        <div style="display: flex; flex-wrap: wrap; gap: 4px 24px; padding: 16px 0; border-bottom: 1px solid #2A2B2F"><dt style="flex: 0 0 150px; color: #8E8E89; font-size: 14px">Internet</dt><dd style="margin: 0; flex: 1 1 220px; font-size: 15px; line-height: 1.55">Once, to activate. After that, SMA Sync works offline.</dd></div>
+      </dl>
+    </div>
+    <div style="flex: 1 1 440px; min-width: 0; display: flex; flex-direction: column; gap: 20px; border-top: 3px solid #FF6A00; padding-top: 24px">
+      <p style="margin: 0; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; letter-spacing: 0.12em; color: #FF8A3D">EARLY ACCESS</p>
+      <h2 style="margin: 0; font-family: Sora, Inter, system-ui, sans-serif; font-size: 28px; line-height: 1.2">SMA Sync is in private Early Access testing.</h2>
+      <ul style="list-style: disc; margin: 0; padding: 0 0 0 20px; display: flex; flex-direction: column; gap: 10px; font-size: 15px; line-height: 1.55; color: #C4C4BF">
+        <li><strong style="color: #ECECEA">Invitation-only.</strong> Each tester receives a personal licence key and a personal download link by email.</li>
+        <li><strong style="color: #ECECEA">30 days of full use,</strong> counted from the day you activate, not the day you're invited.</li>
+        <li><strong style="color: #ECECEA">One computer per licence.</strong> Moving to a new computer can be arranged.</li>
+        <li><strong style="color: #ECECEA">Your feedback</strong> shapes the first public release.</li>
+      </ul>
+      <img src="/assets/img/sma-sync/about-licence.png" alt="SMA Sync's About and licence window: Early Access licence active, activation and expiry dates, days remaining, activated on this computer, version 1.0.0 Early Access build 78" style="display: block; width: 100%; max-width: 420px; height: auto; border: 1px solid #2A2B2F">
+      <p style="margin: 0; font-size: 13px; color: #8E8E89">Your licence, its dates and days remaining are always under About &amp; licence.</p>
+      <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center">
+        <a href="/contact/?service=products" style="background: #FF6A00; color: #141517; font-weight: 600; font-size: 15px; padding: 14px 22px; text-decoration: none">Ask about Early Access</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== Install and activate (invited testers) ===================== -->
+<section style="border-bottom: 1px solid #2A2B2F">
+  <div style="max-width: 1200px; margin: 0 auto; padding: 80px 24px">
+    <p style="margin: 0 0 12px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; letter-spacing: 0.12em; color: #FF8A3D">FOR INVITED TESTERS</p>
+    <h2 style="margin: 0 0 12px; font-family: Sora, Inter, system-ui, sans-serif; font-size: clamp(1.8rem, 3vw, 2.5rem); line-height: 1.15">Installing and activating</h2>
+    <p style="margin: 0 0 40px; font-size: 16px; color: #A3A39E; max-width: 44rem">Everything you need is in your invitation email. This page has no download.</p>
+    <div style="display: flex; flex-wrap: wrap; gap: 48px; align-items: flex-start">
+      <ol style="flex: 1 1 440px; min-width: 0; margin: 0; padding: 0; list-style: none; border-top: 1px solid #2A2B2F">
+        <li style="display: flex; gap: 20px; padding: 20px 0; border-bottom: 1px solid #2A2B2F"><span style="font-family: Sora, Inter, system-ui, sans-serif; font-weight: 700; font-size: 22px; color: #FF6A00; flex: none; width: 24px">1</span><div><strong style="font-size: 16px">Open your personal link</strong><p style="margin: 6px 0 0; font-size: 15px; line-height: 1.6; color: #A3A39E">The download link in your invitation email works for 7 days.</p></div></li>
+        <li style="display: flex; gap: 20px; padding: 20px 0; border-bottom: 1px solid #2A2B2F"><span style="font-family: Sora, Inter, system-ui, sans-serif; font-weight: 700; font-size: 22px; color: #FF6A00; flex: none; width: 24px">2</span><div style="min-width: 0"><strong style="font-size: 16px">Check the file</strong><p style="margin: 6px 0 10px; font-size: 15px; line-height: 1.6; color: #A3A39E">In PowerShell, the result must match the SHA-256 in your email:</p><pre style="margin: 0; background: #101113; border: 1px solid #2A2B2F; padding: 12px 14px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 13px; color: #ECECEA; overflow-x: auto; white-space: pre">Get-FileHash "&lt;installer&gt;.exe" -Algorithm SHA256</pre></div></li>
+        <li style="display: flex; gap: 20px; padding: 20px 0; border-bottom: 1px solid #2A2B2F"><span style="font-family: Sora, Inter, system-ui, sans-serif; font-weight: 700; font-size: 22px; color: #FF6A00; flex: none; width: 24px">3</span><div><strong style="font-size: 16px">Run the installer</strong><p style="margin: 6px 0 0; font-size: 15px; line-height: 1.6; color: #A3A39E">It installs just for you, with the Premiere Pro panel if Premiere is found, in under a minute. Early Access builds aren't code-signed yet, so Windows may show SmartScreen: choose More info, then Run anyway.</p></div></li>
+        <li style="display: flex; gap: 20px; padding: 20px 0; border-bottom: 1px solid #2A2B2F"><span style="font-family: Sora, Inter, system-ui, sans-serif; font-weight: 700; font-size: 22px; color: #FF6A00; flex: none; width: 24px">4</span><div><strong style="font-size: 16px">Activate</strong><p style="margin: 6px 0 0; font-size: 15px; line-height: 1.6; color: #A3A39E">Open SMA Sync, enter your licence key and choose Activate. Your 30 days start then.</p></div></li>
+      </ol>
+      <div style="flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+        <img src="/assets/img/sma-sync/installer-done.png" alt="The SMA Sync installer's finish screen: SMA Sync 1.0.0 Early Access, FFmpeg media tools, speech model and Premiere Pro helper installed, with an Open SMA Sync button" style="display: block; width: 100%; height: auto; border: 1px solid #2A2B2F">
+        <img src="/assets/img/sma-sync/activate.png" alt="The Activate SMA Sync window, with a box for the licence key" style="display: block; width: 100%; max-width: 480px; height: auto; border: 1px solid #2A2B2F">
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== Support ===================== -->
+<section id="contact">
+  <div style="max-width: 1200px; margin: 0 auto; padding: 72px 24px; display: flex; flex-wrap: wrap; gap: 24px 48px; align-items: center; justify-content: space-between">
+    <div style="flex: 1 1 420px; min-width: 0">
+      <h2 style="margin: 0 0 10px; font-family: Sora, Inter, system-ui, sans-serif; font-size: 28px">Support</h2>
+      <p style="margin: 0; font-size: 16px; line-height: 1.6; color: #C4C4BF">Early Access testers: reply to your invitation email. Everyone else: get in touch through our contact page.</p>
+    </div>
+    <a href="/contact/?service=products" style="background: #FF6A00; color: #141517; font-weight: 600; font-size: 15px; padding: 14px 22px; text-decoration: none">Contact Synergy Concepts Hub</a>
+  </div>
+</section>
+</div>'''
+SMA_SYNC_LD = json_ld(
+    breadcrumb_ld(("Home", "/"), ("Products", "/products/"), ("SMA Sync", "/downloads/sma-sync/")),
+    {
+        "@type": "SoftwareApplication",
+        "@id": f"{SITE}/downloads/sma-sync/#app",
+        "name": "SMA Sync",
+        "applicationCategory": "MultimediaApplication",
+        "operatingSystem": "Windows 10, Windows 11",
+        "url": f"{SITE}/downloads/sma-sync/",
+        "description": "Synchronizes multicamera footage and separate sound while cards copy, and hands an organised project to Premiere Pro, Final Cut Pro or DaVinci Resolve. Private Early Access.",
+        "creator": ORG_REF,
+    },
+)
+page("/downloads/sma-sync/", "SMA Sync: Multicamera Sync for Premiere Pro | Synergy Concepts Hub",
+     "SMA Sync synchronizes multicamera footage and separate sound while your cards copy, then hands an organised project to Premiere Pro, Final Cut Pro or DaVinci Resolve. Private Early Access for Windows.",
+     SMA_SYNC_BODY, "/downloads/sma-sync/", schema=SMA_SYNC_LD, biz="sch",
+     og_img=(f"{IMG}sma-sync/timeline.jpg", 2559, 976, "SMA Sync's timeline: two cameras and two recorder tracks lined up by sound"))
 
 # ---------- WORK ----------
 TECHW = [  # name, type, description, cats, link
@@ -1616,8 +2077,8 @@ page("/404", "Page not found | Synergy Concepts Hub",
      not_found_body, "", out_file="404.html")
 
 # ---------- sitemap, robots, redirects ----------
-urls = ["/", "/technology/", "/products/",
-        "/capture-films/", "/capture-films/events/", "/capture-films/weddings/", "/capture-films/photography/", "/capture-films/videography/", QUOTE,
+urls = ["/", "/technology/", "/products/", "/downloads/sma-sync/",
+        "/capture-films/", "/capture-films/events/", "/capture-films/weddings/", "/capture-films/diaspora/", "/capture-films/photography/", "/capture-films/videography/", QUOTE,
         "/creative-hub/", "/creative-hub/design/", "/creative-hub/social-media-content/", BRIEF,
         "/academy/", "/work/"] + CASE_URLS + ["/about/", "/contact/"]
 _smap_lines = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']

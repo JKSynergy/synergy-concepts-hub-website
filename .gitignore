@@ -15,3 +15,7 @@ site-v2/_review/preview/
 # Unverified / unconsented review material: never commit (public repository)
 site-v2/_review/held-for-permission/
 site-v2/_review/sheet_*.jpg
+
+# Deploy artifact variants
+_deploy_sma_sync/
+portal/supabase/.temp/

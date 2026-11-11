@@ -368,6 +368,13 @@
       return x.pricing[S.event].type === 'per_unit' ? { id: x.id, quantity: S.extras[x.id] } : { id: x.id };
     });
     var hp = document.getElementById('qb-website');
+    // Enquiry source line from sch.js, added to the notes only while they stay within the 2000-character limit.
+    var withSource = function (notes) {
+      var line = window.schSourceLine ? window.schSourceLine() : '';
+      if (!line) return notes;
+      var out = notes ? notes + '\n\n' + line : line;
+      return out.length <= 2000 ? out : notes;
+    };
     return {
       name: S.c.name.trim(), email: S.c.email.trim(), phone: S.c.phone.trim(),
       website: hp ? hp.value : '', elapsed_ms: Date.now() - startedAt, request_id: S.requestId,
@@ -377,7 +384,7 @@
         event_details: {
           date_fixed: S.d.date_fixed, date: S.d.date_fixed ? S.d.date : null,
           approx_timeframe: S.d.date_fixed ? null : S.d.approx, venue: S.d.venue, district: S.d.district,
-          duration: S.d.duration, notes: S.d.notes
+          duration: S.d.duration, notes: withSource(S.d.notes)
         },
         logistics: S.where === 'kampala' ? 'kampala' : S.upcountry
       }

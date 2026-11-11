@@ -52,3 +52,15 @@ Prices, deliverables and availability are exactly the supplied list (portal migr
 - To view the preview, open `_review/preview/index.html` directly (double-click), or run `python preview.py` and open http://localhost:8000/ while it keeps running. The public build uses root-relative paths for Cloudflare Pages, so view it with `python preview.py --public`, not by opening its files.
 - `build.py` refuses to build the public site if `assets/img/work/` holds a file that is not approved.
 - Removed from public presentation in Oct 2026 (origin unverified): `portrait-hat.jpg`, `bts-spotlight.jpg`, `bts-studio.jpg`. Moved to `_review/held-for-permission/`.
+
+## Diaspora page (/capture-films/diaspora/, added 23 Oct 2026)
+
+For Ugandans living abroad who come home to hold a Kwanjula, Kukyala or wedding. Linked from the Capture Films section bar ("From abroad") and the Weddings page, and listed in the sitemap.
+
+| Item | Current state | To confirm |
+| --- | --- | --- |
+| Live streaming, highlights before the client flies back, international payments, coordination with the client's planner and vendors (no event planning) | Stated on the page. Confirmed by the owner, 23 Oct 2026. | None. |
+| Highlight turnaround | Only "before you fly back"; no number of days. | Add a turnaround (e.g. "within N days") if it is fixed. |
+| Payment methods and deposit | Only "international payments accepted; options confirmed with your quote". | Name the methods (and deposit terms) if they should be public. |
+| Starting prices in USD/GBP | None; prices stay in the quotation builder. | Set the UGX per USD rate in the portal so the builder can show USD. |
+| Testimonials from clients abroad | None. | Supply quotes with client approval. |

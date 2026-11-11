@@ -493,3 +493,12 @@ button.link { background: none; border: 0; border-bottom: 1px solid currentColor
   html { scroll-behavior: auto; }
   * { transition: none !important; }
 }
+
+/* SMA Sync launch (Nov 2026): the main menu has one more link, so between the mobile-menu breakpoint
+   and 1400px the header spacing tightens to keep everything on one line. */
+@media (min-width: 1261px) and (max-width: 1400px) {
+  .site-header .hdr { gap: 20px; }
+  .nav { gap: 16px; }
+  .nav-links { gap: 14px; }
+  .nav-actions { gap: 14px; }
+}

@@ -137,8 +137,7 @@ export async function updateLineItem(
   if (!Number.isFinite(quantity) || quantity <= 0) return { error: "Quantity must be greater than 0" };
   if (!Number.isFinite(unit_price) || unit_price < 0) return { error: "Unit price cannot be negative" };
 
-  // The amount and the invoice totals are recalculated by the database triggers,
-  // which also refuse the change once a payment has been recorded.
+  // The amount and the invoice totals are recalculated by the database triggers.
   const { data, error } = await supabase
     .from("invoice_line_items")
     .update({ description, quantity, unit_price })

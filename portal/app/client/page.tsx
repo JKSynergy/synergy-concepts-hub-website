@@ -1,7 +1,9 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { NavLink as Link } from "@/components/nav-link";
-import { EmptyState, PageHeader, PROJECT_TONE, Section, StatusMark, ugx } from "@/components/ux/primitives";
+import { EmptyState, PageHeader, PROJECT_TONE, Section, StatusMark, money } from "@/components/ux/primitives";
+import { openInvoices } from "@/lib/finance/open-invoices";
+import { todayEAT } from "@/lib/billing/periods";
 import { BOOKING_TYPE_LABEL, type BookingType } from "@/lib/types";
 import { isAdmin, isFinance, landingFor } from "@/lib/security/roles";
 
@@ -43,7 +45,7 @@ export default async function ClientDashboardPage() {
       .limit(10),
     supabase
       .from("invoices")
-      .select("id, invoice_number, status, total, due_date")
+      .select("id, invoice_number, status, total, currency, due_date")
       .eq("client_id", user.id)
       .in("status", ["sent", "partially paid", "overdue"])
       .order("due_date", { ascending: true })
@@ -62,12 +64,16 @@ export default async function ClientDashboardPage() {
         .eq("status", "submitted")
     : { data: [] as { id: string; title: string; project_id: string }[] };
 
-  const today = new Date().toISOString().slice(0, 10);
-  const isOverdue = (inv: { status: string; due_date: string | null }) =>
-    inv.status === "overdue" || (!!inv.due_date && inv.due_date < today);
+  // Settled payments on these invoices (RLS shows a client only their own). What is owed is the
+  // balance after payments, and "overdue" applies only to a balance that is still unpaid.
+  const invoiceIds = (invoices ?? []).map((i) => i.id);
+  const { data: settledPayments } = invoiceIds.length
+    ? await supabase.from("payments").select("invoice_id, amount").in("invoice_id", invoiceIds).not("paid_at", "is", null)
+    : { data: [] as { invoice_id: string; amount: number | string }[] };
+  const openInv = openInvoices(invoices ?? [], settledPayments ?? [], todayEAT());
   const pendingBookings = (bookings ?? []).filter((b) => b.status === "pending");
 
-  const attentionCount = (awaiting?.length ?? 0) + (invoices?.length ?? 0) + pendingBookings.length;
+  const attentionCount = (awaiting?.length ?? 0) + openInv.length + pendingBookings.length;
   const name = profile?.full_name || profile?.company_name;
 
   return (
@@ -106,20 +112,27 @@ export default async function ClientDashboardPage() {
                     <td className="ux-num" data-label="Amount">—</td>
                   </tr>
                 ))}
-                {(invoices ?? []).map((inv) => (
+                {openInv.map((inv) => (
                   <tr key={inv.id}>
                     <td data-label="Item">
                       <Link href={`/client/invoices/${inv.id}`} className="ux-cell-main">
                         Invoice {inv.invoice_number ?? ""}
                       </Link>
                       {inv.due_date && <span className="ux-cell-sub">Due {fmtDate(inv.due_date)}</span>}
+                      {inv.partPaid && (
+                        <span className="ux-cell-sub">
+                          Paid {money(inv.paid, inv.currency)} of {money(Number(inv.total), inv.currency)}
+                        </span>
+                      )}
                     </td>
                     <td data-label="What to do">
-                      <StatusMark tone={isOverdue(inv) ? "danger" : "info"}>
-                        {isOverdue(inv) ? "Overdue, please pay" : "Awaiting payment"}
+                      <StatusMark tone={inv.overdue ? "danger" : "info"}>
+                        {inv.partPaid
+                          ? inv.overdue ? "Part paid, balance overdue" : "Part paid, balance due"
+                          : inv.overdue ? "Overdue, please pay" : "Awaiting payment"}
                       </StatusMark>
                     </td>
-                    <td className="ux-num" data-label="Amount">{ugx(Number(inv.total))}</td>
+                    <td className="ux-num" data-label="Amount">{money(inv.balance, inv.currency)}</td>
                   </tr>
                 ))}
                 {pendingBookings.map((b) => (
@@ -183,7 +196,7 @@ export default async function ClientDashboardPage() {
       </Section>
 
       <Section title="Upcoming" aside={<Link href="/client/bookings" className="ux-textbtn">Bookings</Link>}>
-        {(bookings ?? []).length === 0 && !(invoices ?? []).some((i) => i.due_date) ? (
+        {(bookings ?? []).length === 0 && !openInv.some((i) => i.due_date) ? (
           <EmptyState title="Nothing scheduled">Booked sessions and invoice due dates will show here.</EmptyState>
         ) : (
           <div className="ux-tablewrap">
@@ -207,7 +220,7 @@ export default async function ClientDashboardPage() {
                     </td>
                   </tr>
                 ))}
-                {(invoices ?? [])
+                {openInv
                   .filter((i) => i.due_date)
                   .map((inv) => (
                     <tr key={inv.id}>
@@ -218,7 +231,7 @@ export default async function ClientDashboardPage() {
                       </td>
                       <td data-label="When">{fmtDate(inv.due_date as string)}</td>
                       <td data-label="Status">
-                        <StatusMark tone={isOverdue(inv) ? "danger" : "info"}>{isOverdue(inv) ? "overdue" : "due"}</StatusMark>
+                        <StatusMark tone={inv.overdue ? "danger" : "info"}>{inv.overdue ? "overdue" : "due"}</StatusMark>
                       </td>
                     </tr>
                   ))}

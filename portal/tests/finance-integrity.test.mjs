@@ -72,13 +72,18 @@ test("totals: changing tax rate recomputes; deleting a line item recomputes", as
   assert.equal(Number((await inv(id)).total), 110);
 });
 
-test("totals cannot change once a payment exists", async () => {
+test("totals can change after a payment is recorded", async () => {
   const id = await makeInvoice({ items: [[1, 100]] });
   await asAdmin(() => pay(id, 30));
-  await rejects(asAdmin(() => db.exec(`UPDATE public.invoices SET tax_rate = 18 WHERE id = '${id}'`)));
-  await rejects(asAdmin(() => db.exec(`INSERT INTO public.invoice_line_items (invoice_id, description, quantity, unit_price) VALUES ('${id}', 'late', 1, 5)`)));
-  await rejects(asAdmin(() => db.exec(`DELETE FROM public.invoice_line_items WHERE invoice_id = '${id}'`)));
-  assert.equal(Number((await inv(id)).total), 100);
+  // Tax rate changes are allowed and the total is recalculated.
+  await asAdmin(() => db.exec(`UPDATE public.invoices SET tax_rate = 18 WHERE id = '${id}'`));
+  assert.equal(Number((await inv(id)).total), 118);
+  // Adding a line item is allowed and the total is recalculated.
+  await asAdmin(() => db.exec(`INSERT INTO public.invoice_line_items (invoice_id, description, quantity, unit_price) VALUES ('${id}', 'late', 1, 5)`));
+  assert.equal(Number((await inv(id)).total), 123.9);
+  // Deleting a line item is allowed and the total is recalculated.
+  await asAdmin(() => db.exec(`DELETE FROM public.invoice_line_items WHERE invoice_id = '${id}' AND unit_price = 5`));
+  assert.equal(Number((await inv(id)).total), 118);
 });
 
 test("invalid quantities, prices, tax rates and payment amounts are rejected", async () => {

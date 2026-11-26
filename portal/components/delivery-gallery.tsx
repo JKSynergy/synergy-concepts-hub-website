@@ -1,9 +1,11 @@
 "use client";
 
-// Client gallery for a delivery: cover, sets, justified grid, full-screen
-// viewer with slideshow and swipe, favourites, sharing, and the payment lock.
-// Albums are made by staff (subfolders become albums automatically). The server
-// decides whether originals can be downloaded; this component only presents it.
+// A delivery's gallery: cover, then two parts. Photos: album tabs and a
+// justified grid with a full-screen viewer (slideshow, swipe, favourites).
+// Films: Highlights, Feature film, Full video and so on, each played in the
+// viewer. Staff create albums (Photos or Films) and upload straight into them.
+// The server decides whether originals can be downloaded; this component only
+// presents it.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -20,19 +22,24 @@ import {
   setDeliveryCover,
   setDeliveryDownloads,
   setFavourite,
+  type AlbumSection,
 } from "@/lib/actions/deliveries";
+import { linkInvoiceToProject } from "@/lib/actions/invoices";
 import { commonFolder, justifiedRows, setOf } from "@/lib/delivery/gallery";
 import { formatBytes } from "@/lib/delivery/rules";
-import type { Delivery, DeliveryFileView } from "@/lib/types";
+import type { Delivery, DeliveryAlbum, DeliveryFileView } from "@/lib/types";
 import { Dialog } from "@/components/ux/dialog";
 import { useFeedback } from "@/components/ux/feedback";
 import { money } from "@/components/ux/primitives";
+import { UploadDialog, type AddTarget } from "@/components/deliveries-section";
 
 type Mode = "client" | "staff" | "guest";
 
 const fmtDate = (d: string) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 const fileName = (p: string) => p.split("/").pop() ?? p;
 const ratioOf = (f: DeliveryFileView) => (f.width && f.height ? f.width / f.height : 1.5);
+const filmTitle = (p: string) => fileName(p).replace(/\.[^.]+$/, "").replace(/[_]+/g, " ");
+const sumBytes = (list: DeliveryFileView[]) => list.reduce((a, f) => a + f.size_bytes, 0);
 
 export default function DeliveryGallery({
   delivery: d,
@@ -52,53 +59,93 @@ export default function DeliveryGallery({
   const [files, setFiles] = useState(d.files);
   useEffect(() => setFiles(d.files), [d.files]);
 
-  const media = useMemo(() => files.filter((f) => (f.kind === "image" || f.kind === "video") && f.thumb_url), [files]);
-  const others = useMemo(() => files.filter((f) => !media.includes(f)), [files, media]);
-  const common = useMemo(() => commonFolder(media.map((f) => f.relative_path)), [media]);
-  const albums = d.albums ?? [];
-  // Tabs: the staff's albums, or (for older deliveries without albums) the upload's subfolders.
+  const albums = useMemo(() => d.albums ?? [], [d.albums]);
+  const photoAlbums = albums.filter((a) => a.section === "photos");
+  const filmAlbums = albums.filter((a) => a.section === "films");
+
+  // Photos: images with a preview. Films: every video (a placeholder stands in for a missing poster).
+  const photos = useMemo(() => files.filter((f) => f.kind === "image" && f.thumb_url), [files]);
+  const videos = useMemo(() => (mode === "guest" ? files.filter((f) => f.kind === "video" && f.thumb_url) : files.filter((f) => f.kind === "video")), [files, mode]);
+  const others = useMemo(() => files.filter((f) => !photos.includes(f) && f.kind !== "video"), [files, photos]);
+  const common = useMemo(() => commonFolder(photos.map((f) => f.relative_path)), [photos]);
+
+  // Photo tabs: the photo albums, or (for older deliveries without albums) the upload's subfolders.
   const tabs = useMemo(() => {
-    if (albums.length) {
-      const list: { key: string; label: string; match: (f: DeliveryFileView) => boolean }[] = albums.map((a) => ({
+    if (photoAlbums.length) {
+      const ids = new Set(photoAlbums.map((a) => a.id));
+      const list: { key: string; label: string; album?: DeliveryAlbum; match: (f: DeliveryFileView) => boolean }[] = photoAlbums.map((a) => ({
         key: `a:${a.id}`,
         label: a.name,
+        album: a,
         match: (f: DeliveryFileView) => f.album_id === a.id,
       }));
-      if (mode === "staff" && media.some((f) => !f.album_id)) list.push({ key: "none", label: "Not in an album", match: (f) => !f.album_id });
-      return list.map((t) => ({ ...t, count: media.filter(t.match).length })).filter((t) => t.count > 0 || mode === "staff");
+      if (mode === "staff" && photos.some((f) => !f.album_id || !ids.has(f.album_id))) {
+        list.push({ key: "none", label: "Not in an album", match: (f) => !f.album_id || !ids.has(f.album_id) });
+      }
+      return list.map((t) => ({ ...t, count: photos.filter(t.match).length })).filter((t) => t.count > 0 || mode === "staff");
     }
     const m = new Map<string, number>();
-    for (const f of media) m.set(setOf(f.relative_path, common), (m.get(setOf(f.relative_path, common)) ?? 0) + 1);
+    for (const f of photos) m.set(setOf(f.relative_path, common), (m.get(setOf(f.relative_path, common)) ?? 0) + 1);
     if (m.size < 2) return [];
-    return [...m.entries()].map(([name, count]) => ({ key: `s:${name}`, label: name, count, match: (f: DeliveryFileView) => setOf(f.relative_path, common) === name }));
-  }, [albums, media, common, mode]);
+    return [...m.entries()].map(([name, count]) => ({
+      key: `s:${name}`,
+      label: name,
+      album: undefined as DeliveryAlbum | undefined,
+      count,
+      match: (f: DeliveryFileView) => setOf(f.relative_path, common) === name,
+    }));
+  }, [photoAlbums, photos, common, mode]);
 
   const [tab, setTab] = useState<string>("all");
+  const activeTab = tabs.find((x) => x.key === tab);
   const shown = useMemo(() => {
-    if (tab === "favourites") return media.filter((f) => f.favourite);
-    const t = tabs.find((x) => x.key === tab);
-    return t ? media.filter(t.match) : media;
-  }, [media, tab, tabs]);
-  const favCount = media.filter((f) => f.favourite).length;
+    if (tab === "favourites") return photos.filter((f) => f.favourite);
+    return activeTab ? photos.filter(activeTab.match) : photos;
+  }, [photos, tab, activeTab]);
+  const favCount = photos.filter((f) => f.favourite).length;
 
-  const [viewer, setViewer] = useState<number | null>(null);
+  // Films: one group per Films album, then any other videos.
+  const filmGroups = useMemo(() => {
+    const ids = new Set(filmAlbums.map((a) => a.id));
+    const groups: { key: string; label: string; album?: DeliveryAlbum; files: DeliveryFileView[] }[] = filmAlbums.map((a) => ({
+      key: a.id,
+      label: a.name,
+      album: a,
+      files: videos.filter((f) => f.album_id === a.id),
+    }));
+    const rest = videos.filter((f) => !f.album_id || !ids.has(f.album_id));
+    if (rest.length) groups.push({ key: "rest", label: filmAlbums.length ? "Other videos" : "Videos", files: rest });
+    return groups.filter((g) => g.files.length > 0 || mode === "staff");
+  }, [filmAlbums, videos, mode]);
+  const filmCount = videos.length;
+  const showFilms = filmGroups.length > 0;
+  const showPhotos = photos.length > 0 || mode === "staff" || !showFilms;
+
+  const [viewer, setViewer] = useState<{ list: DeliveryFileView[]; index: number } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [share, setShare] = useState<string | null>(null);
-  const [zipParts, setZipParts] = useState<string[] | null>(null);
+  const [zipParts, setZipParts] = useState<{ label: string; urls: string[] } | null>(null);
   const [organising, setOrganising] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [upload, setUpload] = useState<AddTarget | null>(null);
 
   const lock = d.lock;
   const canDownload = mode !== "guest" && lock.canDownload;
   const locked = mode === "client" && !lock.canDownload;
+  const canUpload = mode === "staff" && d.status === "ready";
 
-  async function downloadAll() {
-    setBusy("zip");
-    const res = await getDeliveryZipLink(d.id);
+  function openUpload(albumId: string | null | "auto") {
+    setUpload({ deliveryId: d.id, title: d.title, albums, albumId, published: d.is_visible_to_client });
+  }
+
+  async function downloadZip(album?: DeliveryAlbum) {
+    const key = album ? `zip:${album.id}` : "zip";
+    setBusy(key);
+    const res = await getDeliveryZipLink(d.id, album?.id ?? null);
     setBusy(null);
     if (res.error || !res.urls?.length) toast(res.error ?? "Could not prepare the download", "error");
     else if (res.urls.length === 1) window.location.assign(res.urls[0]);
-    else setZipParts(res.urls);
+    else setZipParts({ label: album ? album.name : "everything", urls: res.urls });
   }
 
   async function downloadOne(f: DeliveryFileView) {
@@ -112,6 +159,7 @@ export default function DeliveryGallery({
   async function toggleFavourite(f: DeliveryFileView) {
     const on = !f.favourite;
     setFiles((list) => list.map((x) => (x.id === f.id ? { ...x, favourite: on } : x)));
+    setViewer((v) => (v ? { ...v, list: v.list.map((x) => (x.id === f.id ? { ...x, favourite: on } : x)) } : v));
     const res = await setFavourite(d.id, f.id, on);
     if (res.error) {
       setFiles((list) => list.map((x) => (x.id === f.id ? { ...x, favourite: !on } : x)));
@@ -148,8 +196,19 @@ export default function DeliveryGallery({
     }
   }
 
+  async function linkInvoice(id: string, number: string) {
+    setBusy(`inv:${id}`);
+    const res = await linkInvoiceToProject(id, d.project_id);
+    setBusy(null);
+    if (res.error) toast(res.error, "error");
+    else {
+      toast(`${number} linked to this project`);
+      router.refresh();
+    }
+  }
+
   async function copyFavouriteNames() {
-    const names = files.filter((f) => (f.fav_count ?? 0) > 0).map((f) => fileName(f.relative_path).replace(/\.[^.]+$/, ""));
+    const names = photos.filter((f) => (f.fav_count ?? 0) > 0).map((f) => fileName(f.relative_path).replace(/\.[^.]+$/, ""));
     try {
       await navigator.clipboard.writeText(names.join(", "));
       toast(`${names.length} file names copied`);
@@ -159,7 +218,8 @@ export default function DeliveryGallery({
   }
 
   const date = eventDate ? fmtDate(eventDate) : d.ready_at ? fmtDate(d.ready_at) : null;
-  const staffFavs = mode === "staff" ? files.filter((f) => (f.fav_count ?? 0) > 0).length : 0;
+  const staffFavs = mode === "staff" ? photos.filter((f) => (f.fav_count ?? 0) > 0).length : 0;
+  const unlinked = d.unlinked_invoices ?? [];
 
   return (
     <div className="ux-gal" onContextMenu={mode !== "staff" && !canDownload ? (e) => e.preventDefault() : undefined}>
@@ -176,13 +236,16 @@ export default function DeliveryGallery({
           <h1>{d.title}</h1>
           <p className="ux-muted">
             {date && <>{date} · </>}
-            {media.length.toLocaleString()} {media.length === 1 ? "item" : "items"}
+            {photos.length > 0 && <>{photos.length.toLocaleString()} {photos.length === 1 ? "photo" : "photos"}</>}
+            {photos.length > 0 && filmCount > 0 && " · "}
+            {filmCount > 0 && <>{filmCount} {filmCount === 1 ? "film" : "films"}</>}
+            {photos.length === 0 && filmCount === 0 && "Nothing here yet"}
             {mode !== "guest" && d.expires_at && <> · Available until {fmtDate(d.expires_at)}</>}
           </p>
         </div>
         <div className="ux-gal-actions">
-          {canDownload && (
-            <button type="button" className="ux-btn ux-btn--primary" onClick={downloadAll} disabled={busy === "zip"} data-action="download-all">
+          {canDownload && d.total_bytes > 0 && (
+            <button type="button" className="ux-btn ux-btn--primary" onClick={() => downloadZip()} disabled={busy === "zip"} data-action="download-all">
               {busy === "zip" ? "Preparing…" : `Download all (${formatBytes(d.total_bytes)})`}
             </button>
           )}
@@ -190,6 +253,11 @@ export default function DeliveryGallery({
             <a className="ux-btn ux-btn--primary" href={payHref} data-action="pay-to-download">
               Pay {money(lock.balance, lock.currency)} to download
             </a>
+          )}
+          {canUpload && (
+            <button type="button" className="ux-btn ux-btn--secondary" onClick={() => openUpload("auto")} data-action="upload-to-gallery">
+              Upload
+            </button>
           )}
           {mode !== "guest" && d.is_visible_to_client && d.status === "ready" && (
             <button type="button" className="ux-btn ux-btn--secondary" onClick={() => openShare(false)} disabled={busy === "share"} data-action="share">
@@ -206,7 +274,7 @@ export default function DeliveryGallery({
               }}
               data-action="organise-albums"
             >
-              {organising ? "Done organising" : "Organise albums"}
+              {organising ? "Done" : "Albums"}
             </button>
           )}
           {mode === "staff" && (
@@ -220,8 +288,13 @@ export default function DeliveryGallery({
       {locked && (
         <div className="ux-gal-note" role="note">
           {lock.issued
-            ? <>You can view every photo now. Downloads of the full-resolution files open once the balance of <b>{money(lock.balance, lock.currency)}</b> on this project is paid.</>
-            : <>You can view every photo now. Downloads open once this project&apos;s invoice is paid.</>}
+            ? <>You can view everything now. Downloads of the full-resolution files open once the balance of <b>{money(lock.balance, lock.currency)}</b> on this project is paid.</>
+            : <>You can view everything now. Downloads open once this project&apos;s invoice is paid.</>}
+        </div>
+      )}
+      {canDownload && mode === "client" && (
+        <div className="ux-gal-note ux-gal-note--ok" role="note">
+          Your downloads are open. Download everything at once, one album at a time, or open any photo and choose Download.
         </div>
       )}
       {mode === "staff" && (
@@ -233,34 +306,43 @@ export default function DeliveryGallery({
               ? <>downloads allowed early by staff.</>
               : lock.issued
                 ? <>downloads locked, {money(lock.balance, lock.currency)} still owed.</>
-                : <>downloads locked, no invoice issued on this project yet.</>}
+                : <>downloads locked, because no invoice is linked to this project.</>}
           {staffFavs > 0 && (
             <>
               {" "}· Client favourites: <b>{staffFavs}</b>{" "}
               <button type="button" className="ux-textbtn" onClick={copyFavouriteNames}>Copy file names</button>
             </>
           )}
+          {!lock.issued && unlinked.length > 0 && (
+            <ul className="ux-gal-link">
+              {unlinked.map((i) => (
+                <li key={i.id}>
+                  <span>
+                    {i.invoice_number} · {i.status} · {money(i.total, i.currency)} has no project.
+                  </span>{" "}
+                  <button type="button" className="ux-textbtn" onClick={() => linkInvoice(i.id, i.invoice_number)} disabled={busy === `inv:${i.id}`} data-action="link-invoice">
+                    {busy === `inv:${i.id}` ? "Linking…" : "Link to this project"}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {d.pending_count > 0 && (
+            <>
+              <br />
+              {d.pending_count} file(s) did not finish uploading. Use <b>Upload</b> and choose them again to send the rest.
+            </>
+          )}
         </div>
       )}
       {mode === "guest" && (
-        <div className="ux-gal-note" role="note">Shared with you to view. Photos in this gallery cannot be downloaded.</div>
+        <div className="ux-gal-note" role="note">Shared with you to view. Nothing in this gallery can be downloaded.</div>
       )}
 
-      {(tabs.length > 0 || mode === "client") && (
-        <nav className="ux-gal-tabs" aria-label="Albums">
-          <button type="button" className={tab === "all" ? "is-on" : ""} onClick={() => setTab("all")}>
-            All <span>{media.length}</span>
-          </button>
-          {tabs.map((t) => (
-            <button type="button" key={t.key} className={tab === t.key ? "is-on" : ""} onClick={() => setTab(t.key)}>
-              {t.label} <span>{t.count}</span>
-            </button>
-          ))}
-          {mode === "client" && (
-            <button type="button" className={tab === "favourites" ? "is-on" : ""} onClick={() => setTab("favourites")}>
-              ♥ Favourites <span>{favCount}</span>
-            </button>
-          )}
+      {showPhotos && showFilms && (
+        <nav className="ux-gal-parts" aria-label="Gallery parts">
+          <a href="#photos">Photos <span>{photos.length}</span></a>
+          <a href="#films">Films <span>{filmCount}</span></a>
         </nav>
       )}
 
@@ -271,31 +353,134 @@ export default function DeliveryGallery({
           selected={selected}
           visible={shown}
           onSelect={setSelected}
+          onUpload={canUpload ? (id) => openUpload(id) : undefined}
           onDone={() => router.refresh()}
         />
       )}
 
-      {shown.length === 0 ? (
-        <p className="ux-muted" style={{ padding: "32px 0" }}>
-          {tab === "favourites" ? "Tap the heart on a photo to add it to your favourites." : "Nothing here yet."}
-        </p>
-      ) : (
-        <JustifiedGrid
-          files={shown}
-          onOpen={(i) => {
-            if (!organising) return setViewer(i);
-            const id = shown[i].id;
-            setSelected((prev) => {
-              const next = new Set(prev);
-              if (next.has(id)) next.delete(id);
-              else next.add(id);
-              return next;
-            });
-          }}
-          selected={organising ? selected : undefined}
-          onFavourite={mode === "client" ? toggleFavourite : undefined}
-          staff={mode === "staff"}
-        />
+      {showPhotos && (
+        <section id="photos" className="ux-gal-part" aria-label="Photos">
+          {showFilms && <h2 className="ux-gal-parttitle">Photos</h2>}
+          {(tabs.length > 0 || mode === "client") && (
+            <nav className="ux-gal-tabs" aria-label="Albums">
+              <button type="button" className={tab === "all" ? "is-on" : ""} onClick={() => setTab("all")}>
+                All <span>{photos.length}</span>
+              </button>
+              {tabs.map((t) => (
+                <button type="button" key={t.key} className={tab === t.key ? "is-on" : ""} onClick={() => setTab(t.key)}>
+                  {t.label} <span>{t.count}</span>
+                </button>
+              ))}
+              {mode === "client" && (
+                <button type="button" className={tab === "favourites" ? "is-on" : ""} onClick={() => setTab("favourites")}>
+                  ♥ Favourites <span>{favCount}</span>
+                </button>
+              )}
+            </nav>
+          )}
+
+          {activeTab?.album && (canDownload || canUpload) && (
+            <div className="ux-gal-albumbar">
+              <b>{activeTab.album.name}</b>
+              <span className="ux-muted">{shown.length} {shown.length === 1 ? "photo" : "photos"}{shown.length > 0 && <> · {formatBytes(sumBytes(shown))}</>}</span>
+              {canDownload && shown.length > 0 && (
+                <button type="button" className="ux-textbtn" onClick={() => downloadZip(activeTab.album)} disabled={busy === `zip:${activeTab.album.id}`} data-action="download-album">
+                  {busy === `zip:${activeTab.album.id}` ? "Preparing…" : `Download ${activeTab.album.name}`}
+                </button>
+              )}
+              {canUpload && (
+                <button type="button" className="ux-textbtn" onClick={() => openUpload(activeTab.album!.id)} data-action="upload-to-album">
+                  Upload to {activeTab.album.name}
+                </button>
+              )}
+            </div>
+          )}
+
+          {shown.length === 0 ? (
+            <p className="ux-muted" style={{ padding: "32px 0" }}>
+              {tab === "favourites"
+                ? "Tap the heart on a photo to add it to your favourites."
+                : canUpload
+                  ? activeTab?.album
+                    ? `No photos in ${activeTab.album.name} yet. Use "Upload to ${activeTab.album.name}" above.`
+                    : 'No photos yet. Choose "Albums" to create albums, then upload into each one.'
+                  : "Nothing here yet."}
+            </p>
+          ) : (
+            <JustifiedGrid
+              files={shown}
+              onOpen={(i) => {
+                if (!organising) return setViewer({ list: shown, index: i });
+                const id = shown[i].id;
+                setSelected((prev) => {
+                  const next = new Set(prev);
+                  if (next.has(id)) next.delete(id);
+                  else next.add(id);
+                  return next;
+                });
+              }}
+              selected={organising ? selected : undefined}
+              onFavourite={mode === "client" ? toggleFavourite : undefined}
+              onDownload={canDownload && !organising ? downloadOne : undefined}
+              staff={mode === "staff"}
+            />
+          )}
+        </section>
+      )}
+
+      {showFilms && (
+        <section id="films" className="ux-gal-part" aria-label="Films">
+          <h2 className="ux-gal-parttitle">Films</h2>
+          {mode === "client" && !canDownload && (
+            <p className="ux-muted" style={{ marginTop: 8 }}>The films play here once the balance is paid.</p>
+          )}
+          {filmGroups.map((g) => (
+            <div key={g.key} className="ux-films">
+              <div className="ux-gal-albumbar">
+                <b>{g.label}</b>
+                {g.files.length > 0 && <span className="ux-muted">{g.files.length} {g.files.length === 1 ? "film" : "films"} · {formatBytes(sumBytes(g.files))}</span>}
+                {canDownload && g.album && g.files.length > 1 && (
+                  <button type="button" className="ux-textbtn" onClick={() => downloadZip(g.album)} disabled={busy === `zip:${g.album.id}`}>
+                    {busy === `zip:${g.album.id}` ? "Preparing…" : `Download all ${g.label}`}
+                  </button>
+                )}
+                {canUpload && g.album && (
+                  <button type="button" className="ux-textbtn" onClick={() => openUpload(g.album!.id)} data-action="upload-to-album">
+                    Upload to {g.label}
+                  </button>
+                )}
+              </div>
+              {g.files.length === 0 ? (
+                <p className="ux-muted" style={{ padding: "12px 0 4px" }}>No films here yet.</p>
+              ) : (
+                <ul className="ux-film-list">
+                  {g.files.map((f, i) => (
+                    <li key={f.id} className="ux-film">
+                      <button type="button" className="ux-film-poster" onClick={() => setViewer({ list: g.files, index: i })} aria-label={`Play ${filmTitle(f.relative_path)}`}>
+                        {f.thumb_url ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={f.thumb_url} alt="" loading="lazy" draggable={false} />
+                        ) : (
+                          <span className="ux-film-noposter" aria-hidden="true" />
+                        )}
+                        <span className="ux-jplay" aria-hidden="true">▶</span>
+                      </button>
+                      <div className="ux-film-meta">
+                        <span className="ux-film-name">{filmTitle(f.relative_path)}</span>
+                        <span className="ux-muted">{formatBytes(f.size_bytes)}</span>
+                        {canDownload && (
+                          <button type="button" className="ux-textbtn" onClick={() => downloadOne(f)} disabled={busy === f.id}>
+                            {busy === f.id ? "Preparing…" : "Download"}
+                          </button>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ))}
+        </section>
       )}
 
       {mode !== "guest" && others.length > 0 && (
@@ -325,11 +510,11 @@ export default function DeliveryGallery({
         </div>
       )}
 
-      {viewer !== null && shown[viewer] && (
+      {viewer && viewer.list[viewer.index] && (
         <Lightbox
-          files={shown}
-          index={viewer}
-          onIndex={setViewer}
+          files={viewer.list}
+          index={viewer.index}
+          onIndex={(i) => setViewer((v) => (v ? { ...v, index: i } : v))}
           onClose={() => setViewer(null)}
           mode={mode}
           canDownload={canDownload}
@@ -386,11 +571,11 @@ export default function DeliveryGallery({
 
       {zipParts && (
         <Dialog onClose={() => setZipParts(null)} labelledBy="zp-title">
-          <h3 id="zp-title">Download all, in {zipParts.length} parts</h3>
-          <p className="ux-muted" style={{ marginTop: 8 }}>This gallery is large, so it comes as {zipParts.length} zip files. Download each one.</p>
+          <h3 id="zp-title">Download {zipParts.label}, in {zipParts.urls.length} parts</h3>
+          <p className="ux-muted" style={{ marginTop: 8 }}>This is large, so it comes as {zipParts.urls.length} zip files. Download each one.</p>
           <ul style={{ marginTop: 16, display: "grid", gap: 10 }}>
-            {zipParts.map((u, i) => (
-              <li key={u}><a className="ux-btn ux-btn--secondary" href={u}>Part {i + 1} of {zipParts.length}</a></li>
+            {zipParts.urls.map((u, i) => (
+              <li key={u}><a className="ux-btn ux-btn--secondary" href={u}>Part {i + 1} of {zipParts.urls.length}</a></li>
             ))}
           </ul>
           <div className="ux-dialog-actions">
@@ -398,6 +583,8 @@ export default function DeliveryGallery({
           </div>
         </Dialog>
       )}
+
+      {upload && <UploadDialog projectId={d.project_id} add={upload} onClose={() => setUpload(null)} />}
     </div>
   );
 }
@@ -408,12 +595,14 @@ function JustifiedGrid({
   files,
   onOpen,
   onFavourite,
+  onDownload,
   staff,
   selected,
 }: {
   files: DeliveryFileView[];
   onOpen: (i: number) => void;
   onFavourite?: (f: DeliveryFileView) => void;
+  onDownload?: (f: DeliveryFileView) => void;
   staff: boolean;
   selected?: Set<string>;
 }) {
@@ -462,6 +651,11 @@ function JustifiedGrid({
                     onClick={() => onFavourite(f)}
                   >
                     ♥
+                  </button>
+                )}
+                {onDownload && (
+                  <button type="button" className="ux-jdl" aria-label={`Download ${fileName(f.relative_path)}`} title="Download" onClick={() => onDownload(f)}>
+                    ↓
                   </button>
                 )}
                 {staff && (f.fav_count ?? 0) > 0 && <span className="ux-jfav" title="Client favourite">♥</span>}
@@ -565,7 +759,7 @@ function Lightbox({
     >
       <div className="ux-lb-bar">
         <span className="ux-lb-count">{index + 1} / {files.length}</span>
-        <span className="ux-lb-name" id="lb-name">{fileName(f.relative_path)}</span>
+        <span className="ux-lb-name" id="lb-name">{f.kind === "video" ? filmTitle(f.relative_path) : fileName(f.relative_path)}</span>
         <span className="ux-lb-tools">
           {f.kind === "image" && (
             <button type="button" onClick={() => setPlaying((p) => !p)} aria-pressed={playing}>{playing ? "Pause" : "Slideshow"}</button>
@@ -589,7 +783,7 @@ function Lightbox({
             <div className="ux-lb-video">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               {f.thumb_url && <img src={f.thumb_url} alt="" draggable={false} />}
-              <p>{mode === "guest" ? "Videos play in the client's own gallery." : canDownload ? "Loading video…" : "This video plays once the balance is paid."}</p>
+              <p>{mode === "guest" ? "Films play in the client's own gallery." : canDownload ? "Loading film…" : "This film plays once the balance is paid."}</p>
             </div>
           )
         ) : (
@@ -638,20 +832,23 @@ function AlbumOrganiser({
   selected,
   visible,
   onSelect,
+  onUpload,
   onDone,
 }: {
   delivery: Delivery;
-  albums: { id: string; name: string }[];
+  albums: DeliveryAlbum[];
   selected: Set<string>;
   visible: DeliveryFileView[];
   onSelect: (s: Set<string>) => void;
+  onUpload?: (albumId: string) => void;
   onDone: () => void;
 }) {
   const { toast, confirm: askConfirm } = useFeedback();
   const [name, setName] = useState("");
+  const [section, setSection] = useState<AlbumSection>("photos");
   const [target, setTarget] = useState<string>(albums[0]?.id ?? "");
   const [busy, setBusy] = useState(false);
-  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
+  const [renaming, setRenaming] = useState<{ id: string; name: string; section: AlbumSection } | null>(null);
   useEffect(() => {
     if (!albums.some((a) => a.id === target)) setTarget(albums[0]?.id ?? "");
   }, [albums, target]);
@@ -673,7 +870,7 @@ function AlbumOrganiser({
     e.preventDefault();
     const n = name.trim();
     if (!n) return;
-    const res = await createAlbum(d.id, n);
+    const res = await createAlbum(d.id, n, section);
     if (res.error) return toast(res.error, "error");
     setName("");
     if (res.id) setTarget(res.id);
@@ -682,7 +879,7 @@ function AlbumOrganiser({
       await moveFilesToAlbum(d.id, [...selected], res.id);
       onSelect(new Set());
     }
-    toast(`Album "${n}" created`);
+    toast(`${section === "films" ? "Films album" : "Album"} "${n}" created${onUpload ? ". Use Upload next to it to add files." : ""}`);
     onDone();
   }
 
@@ -696,18 +893,37 @@ function AlbumOrganiser({
   return (
     <section className="ux-org" aria-label="Organise albums">
       <form className="ux-org-row" onSubmit={add}>
-        <input className="ux-input" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="New album, e.g. Ceremony" aria-label="New album name" />
-        <button type="submit" className="ux-btn ux-btn--secondary" disabled={!name.trim()}>Create album</button>
+        <input
+          className="ux-input"
+          value={name}
+          maxLength={80}
+          onChange={(e) => setName(e.target.value)}
+          placeholder={section === "films" ? "New films album, e.g. Highlights" : "New album, e.g. Ceremony"}
+          aria-label="New album name"
+        />
+        <select className="ux-input ux-org-section" value={section} onChange={(e) => setSection(e.target.value as AlbumSection)} aria-label="Part of the gallery" data-field="album-section">
+          <option value="photos">Photos</option>
+          <option value="films">Films</option>
+        </select>
+        <button type="submit" className="ux-btn ux-btn--secondary" disabled={!name.trim()} data-action="create-album">Create album</button>
       </form>
 
-      {albums.length > 0 && (
+      {(["photos", "films"] as const).map((sec) => {
+        const list = albums.filter((a) => a.section === sec);
+        if (list.length === 0) return null;
+        return (
+        <div key={sec}>
+        <p className="ux-org-sec">{sec === "photos" ? "Photos" : "Films"}</p>
         <ul className="ux-org-albums">
-          {albums.map((a, i) => (
+          {list.map((a) => {
+            const i = albums.indexOf(a);
+            return (
             <li key={a.id}>
               <span>{a.name}</span>
+              {onUpload && <button type="button" className="ux-textbtn" onClick={() => onUpload(a.id)} data-action="organiser-upload">Upload</button>}
               <button type="button" className="ux-textbtn" disabled={busy || i === 0} onClick={() => run(() => moveAlbum(d.id, a.id, -1))} aria-label={`Move ${a.name} earlier`}>↑</button>
               <button type="button" className="ux-textbtn" disabled={busy || i === albums.length - 1} onClick={() => run(() => moveAlbum(d.id, a.id, 1))} aria-label={`Move ${a.name} later`}>↓</button>
-              <button type="button" className="ux-textbtn" onClick={() => setRenaming({ id: a.id, name: a.name })}>Rename</button>
+              <button type="button" className="ux-textbtn" onClick={() => setRenaming({ id: a.id, name: a.name, section: a.section })}>Edit</button>
               <button
                 type="button"
                 className="ux-textbtn ux-textbtn--danger"
@@ -719,9 +935,12 @@ function AlbumOrganiser({
                 Delete
               </button>
             </li>
-          ))}
+            );
+          })}
         </ul>
-      )}
+        </div>
+        );
+      })}
 
       <div className="ux-org-row ux-org-move">
         <span>
@@ -737,18 +956,24 @@ function AlbumOrganiser({
           <button type="button" className="ux-btn ux-btn--primary" onClick={move} disabled={busy || selected.size === 0}>Move selected</button>
         </span>
       </div>
-      <p className="ux-muted" style={{ fontSize: 13 }}>Click photos to select them, then move them into an album. Clients see each album as a tab.</p>
+      <p className="ux-muted" style={{ fontSize: 13 }}>
+        Upload straight into an album with its Upload link. To regroup photos already here, click them to select, then move them. Clients see Photos albums as tabs and Films albums in the Films part.
+      </p>
 
       {renaming && (
         <Dialog onClose={() => setRenaming(null)} labelledBy="rn-title">
-          <h3 id="rn-title">Rename album</h3>
+          <h3 id="rn-title">Edit album</h3>
           <form
             onSubmit={async (e) => {
               e.preventDefault();
-              if (await run(() => renameAlbum(d.id, renaming.id, renaming.name), "Album renamed")) setRenaming(null);
+              if (await run(() => renameAlbum(d.id, renaming.id, renaming.name, renaming.section), "Album saved")) setRenaming(null);
             }}
           >
             <input className="ux-input" style={{ marginTop: 16, width: "100%" }} value={renaming.name} maxLength={80} onChange={(e) => setRenaming({ ...renaming, name: e.target.value })} aria-label="Album name" />
+            <select className="ux-input" style={{ marginTop: 10, width: "100%" }} value={renaming.section} onChange={(e) => setRenaming({ ...renaming, section: e.target.value as AlbumSection })} aria-label="Part of the gallery">
+              <option value="photos">Photos</option>
+              <option value="films">Films</option>
+            </select>
             <div className="ux-dialog-actions">
               <button type="button" className="ux-btn ux-btn--secondary" onClick={() => setRenaming(null)}>Cancel</button>
               <button type="submit" className="ux-btn ux-btn--primary" disabled={busy || !renaming.name.trim()}>Save</button>

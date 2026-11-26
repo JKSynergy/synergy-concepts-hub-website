@@ -46,6 +46,28 @@ upload, photo grid, single download and Download all.
 - Deliveries uploaded before migration 043 have no previews: they show
   thumbnails only. Upload again to get full previews.
 
+## Photos and Films, uploading into albums, album downloads (migration 045)
+
+- A gallery has two parts. **Photos**: albums shown as tabs. **Films**: albums
+  such as Highlights, Feature film and Full video, each film with a poster,
+  played in the viewer and downloadable on its own. Each album is in one part
+  (chosen when it is created; **Albums → Edit** changes it).
+- **Upload album by album**: on the project page choose **New gallery → Create
+  an empty gallery first**, open it, choose **Albums**, create the albums, then
+  use **Upload** next to each album (or "Upload to <album>" above its photos).
+  Files go straight into that album and are stored under the album's name.
+  **Upload** in the gallery header can also make albums from the folder names.
+  Files added to a published gallery stay hidden from the client until they
+  finish uploading.
+- **Downloads** once the project is paid: **Download all**, **Download
+  <album>** on each album, **Download** on each film, and single photos from the
+  viewer (and the ↓ on each photo on a computer). The portal writes the list of
+  files for each zip when the link is made (`z/all.json`, `z/a-<album>.json`),
+  so zips always match the gallery. The Worker must be redeployed for album zips.
+- **Invoices must be linked to the project.** If a paid invoice has no project,
+  the staff gallery says so and offers **Link to this project** (finance or
+  admin).
+
 ## How it is built
 
 | Piece | File |

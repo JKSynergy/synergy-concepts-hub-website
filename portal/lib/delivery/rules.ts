@@ -180,6 +180,10 @@ export function attachmentDisposition(fileName: string, inline = false): string 
 }
 
 /** Files per "Download all" zip; must match FILES_PER_ZIP in the Worker. */
+/** The zip list for one selection ("all" or "a-<album id>"), written when a zip link is made. */
+export const deliveryZipListKey = (projectId: string, deliveryId: string, selection: string) =>
+  `${deliveryPrefix(projectId, deliveryId)}z/${selection}.json`;
+
 export const DELIVERY_FILES_PER_ZIP = 900;
 export const zipPartCount = (fileCount: number) => Math.max(1, Math.ceil(fileCount / DELIVERY_FILES_PER_ZIP));
 

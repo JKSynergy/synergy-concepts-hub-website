@@ -9,15 +9,19 @@ import { isUuid } from "../security/access.ts";
 export const ZIP_TOKEN_TTL_MS = 15 * 60 * 1000;
 const CONTEXT = "sch-delivery-zip-v1\0";
 
-export type ZipToken = { v: 1; p: string; d: string; exp: number };
+/** m: which zip list to use ("all", or "a-<album id>"); absent means the delivery's manifest.json. */
+export type ZipToken = { v: 1; p: string; d: string; exp: number; m?: string };
+
+export const ZIP_SELECTION = /^(all|a-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 
 const sign = (encoded: string, secret: string) =>
   createHmac("sha256", secret).update(CONTEXT).update(encoded).digest();
 
-export function createZipToken(projectId: string, deliveryId: string, secret: string, now = Date.now()): string {
+export function createZipToken(projectId: string, deliveryId: string, secret: string, now = Date.now(), selection?: string): string {
   if (!isUuid(projectId) || !isUuid(deliveryId)) throw new Error("Invalid delivery");
   if (!secret || secret.length < 32) throw new Error("Zip signing secret must be at least 32 characters");
-  const payload: ZipToken = { v: 1, p: projectId, d: deliveryId, exp: now + ZIP_TOKEN_TTL_MS };
+  if (selection !== undefined && !ZIP_SELECTION.test(selection)) throw new Error("Invalid zip selection");
+  const payload: ZipToken = { v: 1, p: projectId, d: deliveryId, exp: now + ZIP_TOKEN_TTL_MS, ...(selection ? { m: selection } : {}) };
   const encoded = Buffer.from(JSON.stringify(payload)).toString("base64url");
   return `${encoded}.${sign(encoded, secret).toString("base64url")}`;
 }
@@ -36,5 +40,6 @@ export function verifyZipToken(token: string, secret: string, now = Date.now()):
     return null;
   }
   if (p.v !== 1 || !isUuid(p.p) || !isUuid(p.d) || !Number.isSafeInteger(p.exp) || p.exp < now) return null;
+  if (p.m !== undefined && (typeof p.m !== "string" || !ZIP_SELECTION.test(p.m))) return null;
   return p;
 }

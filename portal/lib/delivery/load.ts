@@ -12,7 +12,7 @@ import type { createClient } from "@/lib/supabase/server";
 import { presignUrl, r2Config, type R2Config } from "@/lib/delivery/r2";
 import { deliveryPreviewKey, deliveryThumbKey } from "@/lib/delivery/rules";
 import { openInvoices } from "@/lib/finance/open-invoices";
-import type { Delivery, DeliveryFileView, DeliveryLock } from "@/lib/types";
+import type { Delivery, DeliveryAlbum, DeliveryFileView, DeliveryLock } from "@/lib/types";
 import { readShareToken, shareSecret, shareToken } from "@/lib/delivery/share-token";
 
 type Supa = Awaited<ReturnType<typeof createClient>> | SupabaseClient;
@@ -102,8 +102,17 @@ function coverOf(files: FileRow[], coverId: string | null): FileRow | undefined 
 }
 
 async function albumsOf(supabase: Supa, deliveryId: string) {
-  const { data } = await supabase.from("delivery_albums").select("id, name").eq("delivery_id", deliveryId).order("position").order("created_at");
-  return (data ?? []) as { id: string; name: string }[];
+  const first = await supabase.from("delivery_albums").select("id, name, section").eq("delivery_id", deliveryId).order("position").order("created_at");
+  let data: { id: string; name: string; section?: string }[] | null = first.data;
+  if (first.error) {
+    // Before migration 045 albums have no section: everything is Photos.
+    data = (await supabase.from("delivery_albums").select("id, name").eq("delivery_id", deliveryId).order("position").order("created_at")).data;
+  }
+  return ((data ?? []) as { id: string; name: string; section?: string }[]).map((a) => ({
+    id: a.id,
+    name: a.name,
+    section: a.section === "films" ? "films" : "photos",
+  })) as DeliveryAlbum[];
 }
 
 /** Deliveries on a project page: cover, counts and lock state, no full file lists. */
@@ -186,15 +195,37 @@ export async function loadDeliveryGallery(
   const secret = shareSecret();
   if (share?.id && secret) shareUrl = `/g/${shareToken(share.id, secret)}`;
 
+  // Staff: invoices of this client that are not linked to any project, so a
+  // paid invoice can be attached here and open the downloads.
+  let unlinked: Delivery["unlinked_invoices"] = undefined;
+  if (viewer.isStaff && !lock.issued) {
+    const { data: project } = await supabase.from("projects").select("client_id").eq("id", projectId).maybeSingle();
+    if (project?.client_id) {
+      const { data: inv } = await supabase
+        .from("invoices")
+        .select("id, invoice_number, status, total, currency, issue_date")
+        .eq("client_id", project.client_id)
+        .is("project_id", null)
+        .not("status", "in", "(draft,cancelled)")
+        .order("issue_date", { ascending: false })
+        .limit(10);
+      unlinked = (inv ?? []).map((i) => ({ ...i, total: Number(i.total) }));
+    }
+  }
+  const { count: pendingCount } = viewer.isStaff
+    ? await supabase.from("delivery_files").select("id", { count: "exact", head: true }).eq("delivery_id", deliveryId).eq("status", "pending")
+    : { count: 0 };
+
   return {
     ...r,
     total_bytes: Number(r.total_bytes),
     uploaded_count: files.length,
-    pending_count: 0,
+    pending_count: pendingCount ?? 0,
     pending_bytes: 0,
     all_bytes: Number(r.total_bytes),
     cover_url: cover ? signFile(cfg, cover).preview_url : null,
     favourites: (favs ?? []).length,
+    unlinked_invoices: unlinked,
     lock: { ...lock, unlocked: r.downloads_unlocked, canDownload },
     share_path: shareUrl,
     albums: await albumsOf(supabase, deliveryId),
@@ -202,7 +233,7 @@ export async function loadDeliveryGallery(
   } as Delivery;
 }
 
-/** The guest view behind a share link. Never downloadable; watermarked until cleared. */
+/** The guest view behind a share link. Never downloadable. */
 export async function loadSharedGallery(
   admin: SupabaseClient,
   token: string

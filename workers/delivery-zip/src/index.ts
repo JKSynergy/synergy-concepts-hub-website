@@ -2,7 +2,8 @@
 //
 // GET /zip/<token>/<part>
 //   <token>  signed by the portal (HMAC-SHA256, 15 minutes) after the client's
-//            own session proved they may see the delivery
+//            own session proved they may see the delivery; it names the
+//            selection (everything, or one album) the portal listed
 //   <part>   1-based; very large deliveries are zipped 900 files per part
 //
 // Streams a stored ZIP of the delivery straight from the private R2 bucket.
@@ -36,7 +37,8 @@ function b64urlToBytes(s: string): Uint8Array {
   return out;
 }
 
-type Claim = { p: string; d: string };
+type Claim = { p: string; d: string; m: string | null };
+const SELECTION = /^(all|a-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 type Verified = { ok: true; claim: Claim } | { ok: false; reason: "no_secret" | "malformed" | "signature" | "expired" };
 
 async function verifyToken(token: string, secret: string): Promise<Verified> {
@@ -53,15 +55,16 @@ async function verifyToken(token: string, secret: string): Promise<Verified> {
   }
   const ok = await crypto.subtle.verify("HMAC", key, sigBytes, new TextEncoder().encode(CONTEXT + encoded));
   if (!ok) return { ok: false, reason: "signature" };
-  let p: { v?: number; p?: string; d?: string; exp?: number };
+  let p: { v?: number; p?: string; d?: string; exp?: number; m?: unknown };
   try {
     p = JSON.parse(new TextDecoder().decode(b64urlToBytes(encoded)));
   } catch {
     return { ok: false, reason: "malformed" };
   }
   if (p.v !== 1 || !UUID.test(p.p ?? "") || !UUID.test(p.d ?? "") || typeof p.exp !== "number") return { ok: false, reason: "malformed" };
+  if (p.m !== undefined && (typeof p.m !== "string" || !SELECTION.test(p.m))) return { ok: false, reason: "malformed" };
   if (p.exp < Date.now()) return { ok: false, reason: "expired" };
-  return { ok: true, claim: { p: p.p!, d: p.d! } };
+  return { ok: true, claim: { p: p.p!, d: p.d!, m: (p.m as string | undefined) ?? null } };
 }
 
 /** A short, one-way fingerprint so an admin can confirm both sides hold the same secret. */
@@ -103,7 +106,9 @@ export default {
     const claim = v.claim;
 
     const prefix = `d/${claim.p}/${claim.d}/`;
-    const manifestObj = await env.DELIVERIES.get(`${prefix}manifest.json`);
+    // The portal writes a zip list for each selection (everything, or one album)
+    // when the link is made; older links use the delivery's manifest.json.
+    const manifestObj = await env.DELIVERIES.get(claim.m ? `${prefix}z/${claim.m}.json` : `${prefix}manifest.json`);
     if (!manifestObj) return text(404, "This delivery is no longer available.");
     const manifest = (await manifestObj.json()) as Manifest;
     if (manifest.v !== 1 || manifest.delivery_id !== claim.d || manifest.project_id !== claim.p) return text(404, "Not found");

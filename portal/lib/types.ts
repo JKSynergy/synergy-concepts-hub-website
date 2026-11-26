@@ -105,7 +105,7 @@ export interface DeliveryFileView {
   height: number | null;
   /** grid image (photo thumbnail or video poster) */
   thumb_url: string | null;
-  /** large view: clean when the viewer may download, watermarked otherwise */
+  /** large view (web size, 2048 px); originals come only from the download actions */
   preview_url: string | null;
   album_id?: string | null;
   /** the signed-in viewer hearted it */
@@ -128,6 +128,13 @@ export interface DeliveryLock {
   unlocked: boolean;
   /** this viewer may download originals */
   canDownload: boolean;
+}
+
+export interface DeliveryAlbum {
+  id: string;
+  name: string;
+  /** which part of the gallery: Photos, or Films (Highlights, Feature film, Full video…) */
+  section: "photos" | "films";
 }
 
 export interface Delivery {
@@ -153,7 +160,9 @@ export interface Delivery {
   favourites: number;
   lock: DeliveryLock;
   share_path?: string | null;
-  albums?: { id: string; name: string }[];
+  albums?: DeliveryAlbum[];
+  /** staff, when no invoice is linked to the project: the client's issued invoices without a project */
+  unlinked_invoices?: { id: string; invoice_number: string; status: string; total: number; currency: string; issue_date: string }[];
   files: DeliveryFileView[];
 }
 

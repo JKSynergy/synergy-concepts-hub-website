@@ -219,3 +219,28 @@ test("albums: one delivery only, read by the owner and staff, written only by th
   const f = (await db.query(`SELECT album_id, status FROM public.delivery_files WHERE id = '${F1}'`)).rows[0];
   assert.deepEqual(f, { album_id: null, status: "ready" });
 });
+
+// ── Migration 045: Photos and Films; adding files to a published gallery ────
+
+test("albums belong to Photos (default) or Films, nothing else", async () => {
+  const db = await setup();
+  await asService(db, () => db.exec(`
+    INSERT INTO public.delivery_albums (delivery_id, name) VALUES ('${D}', 'Ceremony');
+    INSERT INTO public.delivery_albums (delivery_id, name, section) VALUES ('${D}', 'Highlights', 'films');`));
+  const rows = (await db.query(`SELECT name, section FROM public.delivery_albums WHERE delivery_id = '${D}' ORDER BY name`)).rows;
+  assert.deepEqual(rows, [{ name: "Ceremony", section: "photos" }, { name: "Highlights", section: "films" }]);
+  await rejects(asService(db, () => db.exec(`INSERT INTO public.delivery_albums (delivery_id, name, section) VALUES ('${D}', 'Odd', 'music')`)));
+  const seen = await asUser(db, CLIENT_A, async () => (await db.query(`SELECT section FROM public.delivery_albums ORDER BY name`)).rows.map((r) => r.section));
+  assert.deepEqual(seen, ["photos", "films"]);
+});
+
+test("files still uploading into a published gallery stay hidden from the client", async () => {
+  const db = await setup();
+  const NEW = "60000000-0000-0000-0000-000000000001";
+  await asService(db, () => db.exec(`
+    INSERT INTO public.delivery_files (id, delivery_id, project_id, relative_path, size_bytes, content_type, kind, object_key)
+    VALUES ('${NEW}', '${D}', '${PROJECT_A}', 'Reception/new.jpg', 10, 'image/jpeg', 'image', '${pre(PROJECT_A, D)}f/${NEW}');`));
+  const ids = (user) => asUser(db, user, async () => (await db.query(`SELECT id FROM public.delivery_files WHERE delivery_id = '${D}'`)).rows.map((r) => r.id));
+  assert.ok(!(await ids(CLIENT_A)).includes(NEW), "pending file hidden from the client");
+  assert.ok((await ids(STAFF)).includes(NEW), "staff see it");
+});

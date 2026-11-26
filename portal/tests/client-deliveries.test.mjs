@@ -308,3 +308,16 @@ test("extending is staff-only and bounded; deleting is admin-only", async () => 
   const row = (await db.query(`SELECT status, is_visible_to_client FROM public.deliveries WHERE id = '${D_PUB}'`)).rows[0];
   assert.deepEqual(row, { status: "deleted", is_visible_to_client: false });
 });
+
+test("zip tokens can name one album or everything, and nothing else", () => {
+  const secret = "s".repeat(40);
+  const p = "10000000-0000-0000-0000-000000000001";
+  const d = "20000000-0000-0000-0000-000000000002";
+  const a = "50000000-0000-0000-0000-000000000003";
+  const t = createZipToken(p, d, secret, 1_000, `a-${a}`);
+  assert.equal(verifyZipToken(t, secret, 2_000)?.m, `a-${a}`);
+  assert.equal(verifyZipToken(createZipToken(p, d, secret, 1_000, "all"), secret, 2_000)?.m, "all");
+  assert.equal(verifyZipToken(createZipToken(p, d, secret, 1_000), secret, 2_000)?.m, undefined);
+  assert.throws(() => createZipToken(p, d, secret, 1_000, "../manifest"));
+  assert.throws(() => createZipToken(p, d, secret, 1_000, "a-not-a-uuid"));
+});

@@ -216,3 +216,38 @@ export async function deleteInvoice(invoiceId: string): Promise<ActionResult> {
   revalidatePath("/admin/invoices");
   return { success: true };
 }
+
+/**
+ * Attach an invoice that has no project to one of the same client's projects
+ * (for example so a photo gallery knows the project is paid). Finance or admin.
+ */
+export async function linkInvoiceToProject(invoiceId: string, projectId: string): Promise<ActionResult> {
+  const { supabase, allowed } = await requireFinance();
+  if (!allowed) return { error: "Only finance or an administrator can link invoices" };
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuid.test(invoiceId) || !uuid.test(projectId)) return { error: "Invalid request" };
+
+  const [{ data: invoice }, { data: project }] = await Promise.all([
+    supabase.from("invoices").select("id, client_id, project_id").eq("id", invoiceId).maybeSingle(),
+    supabase.from("projects").select("id, client_id").eq("id", projectId).maybeSingle(),
+  ]);
+  if (!invoice || !project) return { error: "Invoice or project not found" };
+  if (invoice.project_id) return { error: "This invoice is already linked to a project" };
+  if (invoice.client_id !== project.client_id) return { error: "This invoice belongs to a different client" };
+
+  const { data, error } = await supabase
+    .from("invoices")
+    .update({ project_id: projectId })
+    .eq("id", invoiceId)
+    .is("project_id", null)
+    .select("id");
+  if (error) return { error: error.message };
+  if (!data?.length) return { error: "Could not link the invoice" };
+  revalidatePath("/admin/invoices");
+  revalidatePath(`/admin/invoices/${invoiceId}`);
+  revalidatePath(`/admin/projects/${projectId}`);
+  revalidatePath(`/client/projects/${projectId}`);
+  revalidatePath(`/admin/projects/${projectId}`, "layout");
+  revalidatePath(`/client/projects/${projectId}`, "layout");
+  return { success: true };
+}

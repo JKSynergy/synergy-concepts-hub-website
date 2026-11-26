@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  addDeliveryFiles,
   completeDeliveryFile,
+  createGallery,
   deleteDelivery,
   extendDelivery,
   finishDelivery,
@@ -23,7 +25,7 @@ import {
   type FileState,
   type PickedFile,
 } from "@/lib/delivery/uploader";
-import type { Delivery } from "@/lib/types";
+import type { Delivery, DeliveryAlbum } from "@/lib/types";
 import { Dialog } from "@/components/ux/dialog";
 import { useFeedback } from "@/components/ux/feedback";
 import { EmptyState, Section, StatusMark, money, type Tone } from "@/components/ux/primitives";
@@ -63,7 +65,7 @@ export default function DeliveriesSection({
       aside={
         isStaff && canManage && configured ? (
           <button type="button" className="ux-textbtn" onClick={() => setUploadFor({})} data-action="new-delivery">
-            New delivery
+            New gallery
           </button>
         ) : undefined
       }
@@ -93,7 +95,12 @@ export default function DeliveriesSection({
         ))
       )}
       {uploadFor && (
-        <UploadDialog projectId={projectId} resumeId={uploadFor.resumeId} onClose={() => setUploadFor(null)} />
+        <UploadDialog
+          projectId={projectId}
+          resumeId={uploadFor.resumeId}
+          galleryHref={(id) => `/admin/projects/${projectId}/gallery/${id}`}
+          onClose={() => setUploadFor(null)}
+        />
       )}
     </Section>
   );
@@ -198,6 +205,9 @@ function DeliveryRow({
           <p className="ux-drow-status">
             <StatusMark tone={status.tone}>{status.label}</StatusMark>
             {d.status === "uploading" && <span className="ux-muted"> · {d.uploaded_count} of {count} uploaded</span>}
+            {d.status === "ready" && d.lock.issued === false && !d.downloads_unlocked && (
+              <span className="ux-muted"> · No invoice linked to this project</span>
+            )}
             {d.status === "ready" && (
               <span className="ux-muted">
                 {" "}· Downloads {d.lock.cleared ? "open (invoices cleared)" : d.downloads_unlocked ? "allowed early" : "locked until paid"}
@@ -220,8 +230,10 @@ function DeliveryRow({
           {!isStaff && !d.lock.canDownload && payHref && (
             <a className="ux-btn ux-btn--primary" href={payHref}>Pay {money(d.lock.balance, d.lock.currency)} to download</a>
           )}
-          {isStaff && canManage && d.status === "uploading" && (
-            <button type="button" className="ux-textbtn" onClick={onResume}>Continue upload</button>
+          {isStaff && canManage && (d.status === "uploading" || (d.status === "ready" && d.pending_count > 0)) && (
+            <button type="button" className="ux-textbtn" onClick={onResume}>
+              Continue upload{d.status === "ready" ? ` (${d.pending_count} waiting)` : ""}
+            </button>
           )}
           {isStaff && canManage && d.status === "ready" && (
             <>
@@ -271,9 +283,33 @@ function DeliveryRow({
 
 type Phase = "pick" | "review" | "uploading" | "finishing" | "done";
 
-function UploadDialog({ projectId, resumeId, onClose }: { projectId: string; resumeId?: string; onClose: () => void }) {
+/** Adding to an existing gallery: which one, its albums, and the album chosen to start with. */
+export type AddTarget = {
+  deliveryId: string;
+  title: string;
+  albums: DeliveryAlbum[];
+  albumId: string | null | "auto";
+  published: boolean;
+};
+
+export function UploadDialog({
+  projectId,
+  resumeId,
+  add,
+  galleryHref,
+  onClose,
+}: {
+  projectId: string;
+  resumeId?: string;
+  add?: AddTarget;
+  galleryHref?: (deliveryId: string) => string;
+  onClose: () => void;
+}) {
   const router = useRouter();
   const { toast } = useFeedback();
+  const [albumId, setAlbumId] = useState<string | null | "auto">(add?.albumId ?? "auto");
+  const [emptyTitle, setEmptyTitle] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
   const [phase, setPhase] = useState<Phase>("pick");
   const [picked, setPicked] = useState<PickedFile[]>([]);
   const [title, setTitle] = useState("");
@@ -283,6 +319,7 @@ function UploadDialog({ projectId, resumeId, onClose }: { projectId: string; res
   const [reading, setReading] = useState(false);
   const [resume, setResume] = useState<{ title: string; files: StartedFile[] } | null>(null);
   const [deliveryId, setDeliveryId] = useState<string | null>(resumeId ?? null);
+  const [batchStarted, setBatchStarted] = useState(false);
   const [states, setStates] = useState<Record<string, { state: FileState; error?: string }>>({});
   const [uploaded, setUploaded] = useState(0);
   const [retries, setRetries] = useState(0);
@@ -315,14 +352,22 @@ function UploadDialog({ projectId, resumeId, onClose }: { projectId: string; res
     [picked]
   );
 
-  // For a resumed delivery: match the re-selected folder against what is still missing.
+  // For a resumed delivery: match the re-selected folder against what is still
+  // missing, by path, or by file name and size (files added into an album are
+  // stored under the album's name).
   const resumeMatch = useMemo(() => {
     if (!resume) return null;
     const byPath = new Map(picked.map((p) => [p.relativePath.toLowerCase(), p.file]));
+    const byName = new Map<string, File | null>();
+    for (const p of picked) {
+      const k = `${p.file.name.toLowerCase()}|${p.file.size}`;
+      byName.set(k, byName.has(k) ? null : p.file); // ambiguous names do not match
+    }
     const items: { started: StartedFile; file: File }[] = [];
     let missing = 0;
     for (const s of resume.files) {
-      const f = byPath.get(s.relativePath.toLowerCase());
+      let f = byPath.get(s.relativePath.toLowerCase());
+      if (!f || f.size !== s.size) f = byName.get(`${(s.relativePath.split("/").pop() ?? "").toLowerCase()}|${s.size}`) ?? undefined;
       if (f && f.size === s.size) items.push({ started: s, file: f });
       else missing++;
     }
@@ -332,9 +377,9 @@ function UploadDialog({ projectId, resumeId, onClose }: { projectId: string; res
   const accept = useCallback((files: PickedFile[]) => {
     setError("");
     setPicked(files);
-    if (!resumeId) setTitle((t) => t || topFolderName(files));
+    if (!resumeId && !add) setTitle((t) => t || topFolderName(files));
     setPhase("review");
-  }, [resumeId]);
+  }, [resumeId, add]);
 
   async function onDrop(e: React.DragEvent) {
     e.preventDefault();
@@ -379,15 +424,28 @@ function UploadDialog({ projectId, resumeId, onClose }: { projectId: string; res
       return;
     }
     setPhase("finishing");
-    const fin = await finishDelivery(id, { publish });
+    const fin = await finishDelivery(id, { publish: publish && !add?.published });
     if (fin.error) {
       setPhase("review");
       setError(fin.error);
       return;
     }
     setPhase("done");
-    toast(fin.published ? "Delivery uploaded and published" : "Delivery uploaded");
+    toast(fin.published ? "Uploaded and published" : "Uploaded");
     router.refresh();
+  }
+
+  async function createEmpty(e: React.FormEvent) {
+    e.preventDefault();
+    if (!emptyTitle?.trim()) return;
+    setCreating(true);
+    const res = await createGallery(projectId, emptyTitle);
+    setCreating(false);
+    if (res.error || !res.deliveryId) return setError(res.error ?? "Could not create the gallery");
+    toast("Gallery created. Add albums, then upload into each one.");
+    onClose();
+    if (galleryHref) router.push(galleryHref(res.deliveryId));
+    else router.refresh();
   }
 
   async function start() {
@@ -401,10 +459,10 @@ function UploadDialog({ projectId, resumeId, onClose }: { projectId: string; res
       await runUpload(resumeMatch.items, deliveryId);
       return;
     }
-    if (deliveryId) {
+    if ((deliveryId && !add) || batchStarted) {
       // Already created in this dialog (for example, finishing failed): send
       // whatever is not done yet, then finish. Never create a second delivery.
-      await runUpload(startedRef.current.filter((i) => states[i.started.id]?.state !== "done"), deliveryId);
+      await runUpload(startedRef.current.filter((i) => states[i.started.id]?.state !== "done"), deliveryId!);
       return;
     }
     if (check.files.length === 0) {
@@ -412,6 +470,25 @@ function UploadDialog({ projectId, resumeId, onClose }: { projectId: string; res
       return;
     }
     const byPath = new Map(picked.map((p) => [p.relativePath, p.file]));
+    if (add) {
+      setPhase("uploading");
+      const res = await addDeliveryFiles(add.deliveryId, {
+        albumId,
+        files: check.files.map((f) => ({ relativePath: f.relativePath, size: f.size })),
+      });
+      if (res.error || !res.files) {
+        setPhase("review");
+        setError(res.error ?? "Could not start the upload");
+        return;
+      }
+      if (res.skipped) toast(`${res.skipped} file(s) are already in this gallery and were skipped`);
+      setBatchStarted(true);
+      setDeliveryId(add.deliveryId);
+      const items = res.files.map((s) => ({ started: s, file: byPath.get(s.sourcePath ?? s.relativePath)! })).filter((i) => i.file);
+      startedRef.current = items;
+      await runUpload(items, add.deliveryId);
+      return;
+    }
     setPhase("uploading");
     const res = await startDelivery(projectId, {
       title,
@@ -447,14 +524,42 @@ function UploadDialog({ projectId, resumeId, onClose }: { projectId: string; res
   }
 
   const fileCount = resumeMatch ? resumeMatch.items.length : check.files.length;
+  const targetName =
+    add && albumId && albumId !== "auto" ? add.albums.find((a) => a.id === albumId)?.name ?? null : null;
   const pct = totalBytes > 0 ? Math.min(100, Math.floor((uploaded / totalBytes) * 100)) : 0;
 
   return (
     <Dialog onClose={close} labelledBy="up-title" maxWidth={680} dismissible={phase === "pick" || phase === "review" || phase === "done"}>
-      <h3 id="up-title">{resumeId ? `Continue upload${resume ? `: ${resume.title}` : ""}` : "New delivery"}</h3>
+      <h3 id="up-title">
+        {resumeId
+          ? `Continue upload${resume ? `: ${resume.title}` : ""}`
+          : add
+            ? targetName
+              ? `Upload to ${targetName}`
+              : `Add to ${add.title}`
+            : "New gallery"}
+      </h3>
       {error && <div className="ux-notice ux-notice--error" style={{ marginTop: 16 }}>{error}</div>}
 
-      {(phase === "pick" || phase === "review") && (
+      {!resumeId && !add && phase === "pick" && emptyTitle !== null && (
+        <form onSubmit={createEmpty} style={{ marginTop: 20 }}>
+          <label className="ux-field">
+            <span>Gallery title the client will see</span>
+            <input className="ux-input" autoFocus value={emptyTitle} maxLength={180} onChange={(e) => setEmptyTitle(e.target.value)} placeholder="Juliet's Kukyala" />
+          </label>
+          <p className="ux-muted" style={{ marginTop: 8 }}>
+            The gallery opens empty. Create albums there (Ceremony, Reception, Highlights, Feature film…), then upload into each one.
+          </p>
+          <div className="ux-dialog-actions">
+            <button type="button" className="ux-btn ux-btn--secondary" onClick={() => setEmptyTitle(null)}>Back</button>
+            <button type="submit" className="ux-btn ux-btn--primary" disabled={creating || !emptyTitle.trim()} data-action="create-empty-gallery">
+              {creating ? "Creating…" : "Create gallery"}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {(phase === "pick" || phase === "review") && emptyTitle === null && (
         <div
           className={`ux-dz${dragging ? " is-over" : ""}`}
           onDragOver={(e) => {
@@ -468,7 +573,11 @@ function UploadDialog({ projectId, resumeId, onClose }: { projectId: string; res
           <p className="ux-muted">
             {resumeId
               ? "Choose the same folder you started with. Only the files still missing are sent."
-              : "Photos, videos, audio and PDFs. Subfolders are kept. Up to 3,000 files."}
+              : add
+                ? targetName
+                  ? `Everything you choose goes into ${targetName}.`
+                  : "Photos, videos, audio and PDFs."
+                : "Photos, videos, audio and PDFs. Subfolders become albums. Up to 3,000 files."}
           </p>
           <p style={{ marginTop: 12 }}>
             <button type="button" className="ux-btn ux-btn--secondary" onClick={() => folderInput.current?.click()}>Choose folder</button>{" "}
@@ -485,6 +594,15 @@ function UploadDialog({ projectId, resumeId, onClose }: { projectId: string; res
           />
           <input ref={fileInput} type="file" hidden multiple onChange={(e) => accept(filesFromInput(e.target.files))} />
         </div>
+      )}
+
+      {!resumeId && !add && phase === "pick" && emptyTitle === null && (
+        <p className="ux-muted" style={{ marginTop: 14 }}>
+          Want to upload album by album?{" "}
+          <button type="button" className="ux-textbtn" onClick={() => setEmptyTitle("")} data-action="start-empty-gallery">
+            Create an empty gallery first
+          </button>
+        </p>
       )}
 
       {phase === "review" && (
@@ -505,16 +623,42 @@ function UploadDialog({ projectId, resumeId, onClose }: { projectId: string; res
             </div>
           )}
           <div className="ux-formgrid" style={{ marginTop: 16 }}>
-            {!resumeId && (
+            {add && (
+              <label className="ux-field ux-full">
+                <span>Upload into</span>
+                <select
+                  className="ux-input"
+                  value={albumId === null ? "" : albumId}
+                  onChange={(e) => setAlbumId(e.target.value === "" ? null : e.target.value)}
+                  data-field="upload-album"
+                >
+                  {add.albums.filter((a) => a.section === "photos").length > 0 && (
+                    <optgroup label="Photos">
+                      {add.albums.filter((a) => a.section === "photos").map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                    </optgroup>
+                  )}
+                  {add.albums.filter((a) => a.section === "films").length > 0 && (
+                    <optgroup label="Films">
+                      {add.albums.filter((a) => a.section === "films").map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                    </optgroup>
+                  )}
+                  <option value="auto">Albums named after the folders</option>
+                  <option value="">No album</option>
+                </select>
+              </label>
+            )}
+            {!resumeId && !add && (
               <label className="ux-field ux-full">
                 <span>Title the client will see</span>
                 <input className="ux-input" value={title} maxLength={180} onChange={(e) => setTitle(e.target.value)} placeholder="Wedding photos, edited" />
               </label>
             )}
-            <label className="ux-tl-check ux-full">
-              <input type="checkbox" checked={publish} onChange={(e) => setPublish(e.target.checked)} />
-              Publish to the client when the upload finishes (available for 30 days)
-            </label>
+            {!add?.published && (
+              <label className="ux-tl-check ux-full">
+                <input type="checkbox" checked={publish} onChange={(e) => setPublish(e.target.checked)} />
+                Publish to the client when the upload finishes (available for 30 days)
+              </label>
+            )}
           </div>
         </div>
       )}
@@ -557,11 +701,12 @@ function UploadDialog({ projectId, resumeId, onClose }: { projectId: string; res
         </ul>
       )}
 
+      {emptyTitle === null && (
       <div className="ux-dialog-actions">
         <button type="button" className="ux-btn ux-btn--secondary" onClick={close}>
           {phase === "done" ? "Close" : phase === "uploading" ? "Pause" : "Cancel"}
         </button>
-        {phase === "review" && failedCount > 0 && deliveryId && (
+        {phase === "review" && failedCount > 0 && deliveryId && (resumeId || !add || batchStarted) && (
           <button type="button" className="ux-btn ux-btn--primary" onClick={retryFailed}>Retry failed files</button>
         )}
         {phase === "review" && failedCount === 0 && (
@@ -569,13 +714,14 @@ function UploadDialog({ projectId, resumeId, onClose }: { projectId: string; res
             type="button"
             className="ux-btn ux-btn--primary"
             onClick={start}
-            disabled={fileCount === 0 || (!resumeId && !title.trim())}
+            disabled={fileCount === 0 || (!resumeId && !add && !title.trim())}
             data-action="start-upload"
           >
             Upload {fileCount.toLocaleString()} file(s)
           </button>
         )}
       </div>
+      )}
     </Dialog>
   );
 }

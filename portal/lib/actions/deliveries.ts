@@ -37,6 +37,9 @@ import {
   deliveryObjectKey,
   deliveryPrefix,
   deliveryThumbKey,
+  deliveryZipListKey,
+  DELIVERY_MAX_FILES,
+  DELIVERY_MAX_TOTAL_BYTES,
   DELIVERY_PART_BYTES,
   DELIVERY_THUMB_MAX_BYTES,
   partCount,
@@ -101,7 +104,7 @@ type FileRow = {
   status: string;
 };
 
-/** Staff + project access + an open (uploading) delivery, and the file if asked. */
+/** Staff + project access + a delivery that takes files (still uploading, or a finished gallery being added to), and the file if asked. */
 async function openDeliveryForUpload(deliveryId: string, fileId?: string) {
   const s = await requireStaff();
   if (!s.ok) return { error: "Forbidden" as const };
@@ -115,7 +118,7 @@ async function openDeliveryForUpload(deliveryId: string, fileId?: string) {
     .eq("id", deliveryId)
     .maybeSingle();
   if (!delivery || !(await canAccessProject(s.supabase, delivery.project_id))) return { error: "Delivery not found" as const };
-  if (delivery.status !== "uploading") return { error: "This delivery is no longer accepting files" as const };
+  if (delivery.status !== "uploading" && delivery.status !== "ready") return { error: "This delivery is no longer accepting files" as const };
   let file: FileRow | null = null;
   if (fileId) {
     const { data } = await admin.from("delivery_files").select("*").eq("id", fileId).eq("delivery_id", deliveryId).maybeSingle();
@@ -129,7 +132,15 @@ async function openDeliveryForUpload(deliveryId: string, fileId?: string) {
 
 // ── Staff: create and upload ────────────────────────────────────────────────
 
-export type StartedFile = { id: string; relativePath: string; size: number; contentType: string; thumbnail: boolean };
+export type StartedFile = {
+  id: string;
+  relativePath: string;
+  size: number;
+  contentType: string;
+  thumbnail: boolean;
+  /** the path as chosen on the computer, when it is stored under another name (inside an album) */
+  sourcePath?: string;
+};
 
 export async function startDelivery(
   projectId: string,
@@ -188,6 +199,150 @@ export async function startDelivery(
       thumbnail: canThumbnail(r.content_type),
     })),
   };
+}
+
+/** An empty gallery: staff create albums first, then upload into each one. */
+export async function createGallery(projectId: string, title: string): Promise<Result<{ deliveryId: string }>> {
+  const s = await requireStaff();
+  if (!s.ok || !s.user) return { error: "Forbidden" };
+  if (!isUuid(projectId) || !(await canAccessProject(s.supabase, projectId))) return { error: "Project not found" };
+  if (!r2Config()) return { error: NOT_CONFIGURED };
+  const clean = cleanDeliveryTitle(title);
+  if (!clean) return { error: "Enter a title of 180 characters or fewer" };
+  const deliveryId = randomUUID();
+  const { error } = await createAdminClient().from("deliveries").insert({
+    id: deliveryId,
+    project_id: projectId,
+    title: clean,
+    status: "ready",
+    ready_at: new Date().toISOString(),
+    storage_prefix: deliveryPrefix(projectId, deliveryId),
+    created_by: s.user.id,
+  });
+  if (error) return { error: "Could not create the gallery" };
+  revalidateProject(projectId);
+  return { deliveryId };
+}
+
+/** The album a file goes into when a folder is added without choosing one: its first subfolder, or the folder itself. */
+function albumNameForPath(path: string, common: string): string | null {
+  const rest = common && path.startsWith(common) ? path.slice(common.length) : path;
+  const parts = rest.split("/");
+  if (parts.length > 1) return parts[0].slice(0, 80);
+  return common ? common.replace(/\/$/, "").split("/").pop()!.slice(0, 80) : null;
+}
+
+/**
+ * Add files to an existing gallery, into one album (albumId) or, with
+ * albumId = "auto", into albums named after the folders (matched by name,
+ * created when missing). Files already uploaded under the same name are
+ * skipped, and ones still pending are sent again.
+ */
+export async function addDeliveryFiles(
+  deliveryId: string,
+  input: { albumId: string | null | "auto"; files: { relativePath: string; size: number }[] }
+): Promise<Result<{ files: StartedFile[]; skipped: number }>> {
+  const ctx = await openDeliveryForUpload(deliveryId);
+  if ("error" in ctx) return { error: ctx.error as string };
+  const { admin, delivery } = ctx;
+  if (delivery.status !== "ready") return { error: "Finish the first upload of this gallery before adding more" };
+  const checked = validateDeliveryFiles(Array.isArray(input?.files) ? input.files : []);
+  if (checked.problems.length && checked.files.length === 0) return { error: checked.problems.slice(0, 5).join("; ") };
+
+  const { data: albumRows } = await admin.from("delivery_albums").select("id, name, position").eq("delivery_id", deliveryId);
+  const albums = albumRows ?? [];
+  const target = input?.albumId ?? null;
+  let fixed: { id: string; name: string } | null = null;
+  if (target !== null && target !== "auto") {
+    if (!isUuid(target)) return { error: "Album not found" };
+    fixed = albums.find((a) => a.id === target) ?? null;
+    if (!fixed) return { error: "Album not found" };
+  }
+
+  // Where each file goes, and the name it is stored under (kept unique in the gallery).
+  const common = commonFolder(checked.files.map((f) => f.relativePath));
+  const planned: { relativePath: string; sourcePath: string; size: number; contentType: string; kind: string; album: string | null }[] = [];
+  for (const f of checked.files) {
+    if (fixed) {
+      // Files land under the album's name, so names never clash between albums and the zip mirrors the albums.
+      const rest = common && f.relativePath.startsWith(common) ? f.relativePath.slice(common.length) : f.relativePath;
+      planned.push({ ...f, sourcePath: f.relativePath, relativePath: `${fixed.name}/${rest}`.slice(0, 400), album: fixed.name });
+    } else if (target === "auto") {
+      planned.push({ ...f, sourcePath: f.relativePath, album: albumNameForPath(f.relativePath, common) });
+    } else {
+      planned.push({ ...f, sourcePath: f.relativePath, album: null });
+    }
+  }
+
+  // Create the albums that do not exist yet (Films when they hold only videos).
+  const byName = new Map(albums.map((a) => [a.name.toLowerCase(), a.id]));
+  let position = albums.reduce((m, a) => Math.max(m, a.position), -1) + 1;
+  for (const name of [...new Set(planned.map((p) => p.album).filter((n): n is string => !!n))]) {
+    if (byName.has(name.toLowerCase())) continue;
+    const onlyVideo = planned.filter((p) => p.album === name).every((p) => p.kind === "video");
+    const { data: made } = await admin
+      .from("delivery_albums")
+      .insert({ delivery_id: deliveryId, name, position: position++, section: onlyVideo ? "films" : "photos" })
+      .select("id")
+      .single();
+    if (!made) return { error: `Could not create the album "${name}"` };
+    byName.set(name.toLowerCase(), made.id);
+  }
+
+  // Files already in the gallery under the same name.
+  const existing = new Map<string, { id: string; size: number; status: string; content_type: string }>();
+  for (let from = 0; ; from += 1000) {
+    const { data } = await admin
+      .from("delivery_files")
+      .select("id, relative_path, size_bytes, status, content_type")
+      .eq("delivery_id", deliveryId)
+      .order("relative_path")
+      .range(from, from + 999);
+    if (!data || data.length === 0) break;
+    for (const r of data) existing.set(r.relative_path.toLowerCase(), { id: r.id, size: Number(r.size_bytes), status: r.status, content_type: r.content_type });
+    if (data.length < 1000) break;
+  }
+
+  const out: StartedFile[] = [];
+  const rows: Record<string, unknown>[] = [];
+  let skipped = 0;
+  let addBytes = 0;
+  for (const p of planned) {
+    const albumId = p.album ? byName.get(p.album.toLowerCase()) ?? null : null;
+    const same = existing.get(p.relativePath.toLowerCase());
+    if (same) {
+      if (same.status === "ready" || same.size !== p.size || same.content_type !== p.contentType) {
+        skipped++;
+        continue;
+      }
+      out.push({ id: same.id, relativePath: p.relativePath, sourcePath: p.sourcePath, size: p.size, contentType: p.contentType, thumbnail: canThumbnail(p.contentType) });
+      continue;
+    }
+    const id = randomUUID();
+    addBytes += p.size;
+    rows.push({
+      id,
+      delivery_id: deliveryId,
+      project_id: delivery.project_id,
+      relative_path: p.relativePath,
+      size_bytes: p.size,
+      content_type: p.contentType,
+      kind: p.kind,
+      album_id: albumId,
+      object_key: deliveryObjectKey(delivery.project_id, deliveryId, id),
+    });
+    out.push({ id, relativePath: p.relativePath, sourcePath: p.sourcePath, size: p.size, contentType: p.contentType, thumbnail: canThumbnail(p.contentType) });
+  }
+  const { data: totals } = await admin.from("deliveries").select("file_count, total_bytes").eq("id", deliveryId).single();
+  if ((totals?.file_count ?? 0) + rows.length > DELIVERY_MAX_FILES) return { error: `A gallery holds up to ${DELIVERY_MAX_FILES.toLocaleString()} files` };
+  if (Number(totals?.total_bytes ?? 0) + addBytes > DELIVERY_MAX_TOTAL_BYTES) return { error: "A gallery holds up to 200 GB" };
+  for (let i = 0; i < rows.length; i += 500) {
+    const { error } = await admin.from("delivery_files").insert(rows.slice(i, i + 500));
+    if (error) return { error: "Could not record the files" };
+  }
+  if (out.length === 0) return { error: skipped ? "These files are already in the gallery" : "No files to upload" };
+  revalidateProject(delivery.project_id, deliveryId);
+  return { files: out, skipped };
 }
 
 /** Files still to upload, so staff can continue an interrupted delivery. */
@@ -369,7 +524,7 @@ export async function completeDeliveryFile(
   return { done: true };
 }
 
-/** Close the delivery once every file is in. Optionally publish it straight away. */
+/** Close the delivery (or a batch added to a gallery) once every file is in. Optionally publish it straight away. */
 export async function finishDelivery(
   deliveryId: string,
   input: { publish: boolean }
@@ -378,18 +533,23 @@ export async function finishDelivery(
   if ("error" in ctx) return { error: ctx.error as string };
   const { cfg, admin, delivery, s } = ctx;
 
-  const { count: pending } = await admin
-    .from("delivery_files")
-    .select("id", { count: "exact", head: true })
-    .eq("delivery_id", deliveryId)
-    .eq("status", "pending");
-  if ((pending ?? 0) > 0) return { error: `${pending} file(s) have not finished uploading` };
+  // A gallery being added to stays open: files not sent yet wait for "Continue upload".
+  const adding = delivery.status === "ready";
+  if (!adding) {
+    const { count: pending } = await admin
+      .from("delivery_files")
+      .select("id", { count: "exact", head: true })
+      .eq("delivery_id", deliveryId)
+      .eq("status", "pending");
+    if ((pending ?? 0) > 0) return { error: `${pending} file(s) have not finished uploading` };
+  }
 
   const files: { id: string; relative_path: string; size_bytes: number; crc32: number }[] = [];
   for (let from = 0; ; from += 1000) {
     const { data } = await admin
       .from("delivery_files")
       .select("id, relative_path, size_bytes, crc32")
+      .eq("status", "ready")
       .eq("delivery_id", deliveryId)
       .order("relative_path")
       .range(from, from + 999);
@@ -397,7 +557,7 @@ export async function finishDelivery(
     files.push(...data.map((f) => ({ ...f, size_bytes: Number(f.size_bytes), crc32: Number(f.crc32) })));
     if (data.length < 1000) break;
   }
-  if (files.length === 0) return { error: "This delivery has no files" };
+  if (files.length === 0 && delivery.status === "uploading") return { error: "This delivery has no files" };
   const totalBytes = files.reduce((a, f) => a + f.size_bytes, 0);
 
   // The manifest is what the "Download all" Worker zips. It holds only keys
@@ -423,12 +583,15 @@ export async function finishDelivery(
     const name = setOf(f.relative_path, common).slice(0, 80);
     groups.set(name, [...(groups.get(name) ?? []), f.id]);
   }
-  if (groups.size > 1) {
+  if (!adding && groups.size > 1) {
     const { count: existing } = await admin.from("delivery_albums").select("id", { count: "exact", head: true }).eq("delivery_id", deliveryId);
     if (!existing) {
       let position = 0;
+      const { data: kinds } = await admin.from("delivery_files").select("id, kind").eq("delivery_id", deliveryId).limit(5000);
+      const isVideo = new Set((kinds ?? []).filter((k) => k.kind === "video").map((k) => k.id));
       for (const [name, ids] of groups) {
-        const { data: album } = await admin.from("delivery_albums").insert({ delivery_id: deliveryId, name, position: position++ }).select("id").single();
+        const section = ids.every((id) => isVideo.has(id)) ? "films" : "photos";
+        const { data: album } = await admin.from("delivery_albums").insert({ delivery_id: deliveryId, name, position: position++, section }).select("id").single();
         if (!album) continue;
         for (let i = 0; i < ids.length; i += 500) {
           await admin.from("delivery_files").update({ album_id: album.id }).eq("delivery_id", deliveryId).in("id", ids.slice(i, i + 500));
@@ -437,16 +600,18 @@ export async function finishDelivery(
     }
   }
 
-  const { data: closed } = await admin
-    .from("deliveries")
-    .update({ status: "ready", ready_at: new Date().toISOString(), file_count: files.length, total_bytes: totalBytes })
-    .eq("id", deliveryId)
-    .eq("status", "uploading")
-    .select("id");
+  const { data: closed } = adding
+    ? await admin.from("deliveries").update({ file_count: files.length, total_bytes: totalBytes }).eq("id", deliveryId).eq("status", "ready").select("id, is_visible_to_client")
+    : await admin
+        .from("deliveries")
+        .update({ status: "ready", ready_at: new Date().toISOString(), file_count: files.length, total_bytes: totalBytes })
+        .eq("id", deliveryId)
+        .eq("status", "uploading")
+        .select("id, is_visible_to_client");
   if (!closed || closed.length === 0) return { error: "Could not finish this delivery" };
 
   let published = false;
-  if (input?.publish === true) {
+  if (input?.publish === true && !closed[0].is_visible_to_client) {
     const { data, error } = await s.supabase.rpc("set_delivery_visibility", {
       p_delivery_id: deliveryId,
       p_project_id: delivery.project_id,
@@ -454,7 +619,7 @@ export async function finishDelivery(
     });
     published = !error && (data as { changed?: boolean } | null)?.changed === true;
   }
-  revalidateProject(delivery.project_id);
+  revalidateProject(delivery.project_id, deliveryId);
   return { published };
 }
 
@@ -549,11 +714,14 @@ export async function getDeliveryFileLink(fileId: string, opts: { inline?: boole
   return { url };
 }
 
-export async function getDeliveryZipLink(deliveryId: string): Promise<Result<{ urls: string[] }>> {
+/** Zip links for everything in a delivery, or for one album (albumId). */
+export async function getDeliveryZipLink(deliveryId: string, albumId?: string | null): Promise<Result<{ urls: string[] }>> {
   const { supabase, user, role } = await session();
   if (!user) return { error: "Unauthorized" };
-  if (!isUuid(deliveryId)) return { error: "Delivery not found" };
+  if (!isUuid(deliveryId) || (albumId != null && !isUuid(albumId))) return { error: "Delivery not found" };
   if (!(await clientAllowed(user.id, role))) return { error: "Access to this service is currently suspended" };
+  const cfg = r2Config();
+  if (!cfg) return { error: NOT_CONFIGURED };
   const base = (process.env.DELIVERY_ZIP_URL ?? "").replace(/\/+$/, "");
   const secret = process.env.DELIVERY_ZIP_SECRET ?? "";
   if (!base || secret.length < 32) return { error: "Download all is not set up yet" };
@@ -563,13 +731,50 @@ export async function getDeliveryZipLink(deliveryId: string): Promise<Result<{ u
     return { error: "Download all is not set up correctly (check DELIVERY_ZIP_URL)" };
   }
 
-  const { data: d } = await supabase.from("deliveries").select("id, project_id, status, file_count").eq("id", deliveryId).maybeSingle();
+  const { data: d } = await supabase.from("deliveries").select("id, project_id, title, status").eq("id", deliveryId).maybeSingle();
   if (!d || d.status !== "ready") return { error: "Delivery not found" };
   if (!(await downloadsAllowed(supabase, d.id))) return { error: LOCKED };
-  // Very large deliveries are zipped in parts (Cloudflare limits how many
+
+  // The list of files to zip is written now, from the caller's own view of the
+  // delivery (row-level security), so it always matches what they can see.
+  let albumName: string | null = null;
+  if (albumId) {
+    const { data: album } = await supabase.from("delivery_albums").select("id, name").eq("id", albumId).eq("delivery_id", deliveryId).maybeSingle();
+    if (!album) return { error: "Album not found" };
+    albumName = album.name;
+  }
+  const files: { id: string; relative_path: string; size_bytes: number | string; crc32: number | string }[] = [];
+  for (let from = 0; from < 20000; from += 1000) {
+    let q = supabase.from("delivery_files").select("id, relative_path, size_bytes, crc32").eq("delivery_id", deliveryId).eq("status", "ready");
+    if (albumId) q = q.eq("album_id", albumId);
+    const { data } = await q.order("relative_path").range(from, from + 999);
+    if (!data || data.length === 0) break;
+    files.push(...data);
+    if (data.length < 1000) break;
+  }
+  if (files.length === 0) return { error: "There is nothing to download here yet" };
+  const selection = albumId ? `a-${albumId}` : "all";
+  const manifest = {
+    v: 1,
+    delivery_id: deliveryId,
+    project_id: d.project_id,
+    zip_name: zipFileName(albumName ? `${d.title} - ${albumName}` : d.title),
+    files: files.map((f) => ({
+      key: deliveryObjectKey(d.project_id, deliveryId, f.id),
+      name: f.relative_path,
+      size: Number(f.size_bytes),
+      crc32: Number(f.crc32),
+    })),
+  };
+  try {
+    await putObject(cfg, deliveryZipListKey(d.project_id, deliveryId, selection), JSON.stringify(manifest), "application/json");
+  } catch {
+    return { error: "Could not prepare the download. Please try again." };
+  }
+  // Very large selections are zipped in parts (Cloudflare limits how many
   // files one Worker request may read).
-  const token = createZipToken(d.project_id, d.id, secret);
-  const parts = zipPartCount(d.file_count);
+  const token = createZipToken(d.project_id, d.id, secret, Date.now(), selection);
+  const parts = zipPartCount(files.length);
   return { urls: Array.from({ length: parts }, (_, i) => `${base}/zip/${token}/${i + 1}`) };
 }
 
@@ -668,15 +873,19 @@ async function staffDelivery(deliveryId: string) {
   return { admin, delivery };
 }
 
-export async function createAlbum(deliveryId: string, name: string): Promise<Result<{ id: string }>> {
+export type AlbumSection = "photos" | "films";
+const isSection = (v: unknown): v is AlbumSection => v === "photos" || v === "films";
+
+export async function createAlbum(deliveryId: string, name: string, section: AlbumSection = "photos"): Promise<Result<{ id: string }>> {
   const ctx = await staffDelivery(deliveryId);
   if ("error" in ctx) return { error: ctx.error };
   const clean = cleanAlbumName(name);
   if (!clean) return { error: "Album names are 1 to 80 characters" };
+  if (!isSection(section)) return { error: "Choose Photos or Films" };
   const { data: last } = await ctx.admin.from("delivery_albums").select("position").eq("delivery_id", deliveryId).order("position", { ascending: false }).limit(1).maybeSingle();
   const { data, error } = await ctx.admin
     .from("delivery_albums")
-    .insert({ delivery_id: deliveryId, name: clean, position: (last?.position ?? -1) + 1 })
+    .insert({ delivery_id: deliveryId, name: clean, position: (last?.position ?? -1) + 1, section })
     .select("id")
     .single();
   if (error || !data) return { error: error?.code === "23505" ? "An album with that name already exists" : "Could not create the album" };
@@ -684,12 +893,18 @@ export async function createAlbum(deliveryId: string, name: string): Promise<Res
   return { id: data.id };
 }
 
-export async function renameAlbum(deliveryId: string, albumId: string, name: string): Promise<Result> {
+export async function renameAlbum(deliveryId: string, albumId: string, name: string, section?: AlbumSection): Promise<Result> {
   const ctx = await staffDelivery(deliveryId);
   if ("error" in ctx) return { error: ctx.error };
   const clean = cleanAlbumName(name);
   if (!clean || !isUuid(albumId)) return { error: "Album names are 1 to 80 characters" };
-  const { data, error } = await ctx.admin.from("delivery_albums").update({ name: clean }).eq("id", albumId).eq("delivery_id", deliveryId).select("id");
+  if (section !== undefined && !isSection(section)) return { error: "Choose Photos or Films" };
+  const { data, error } = await ctx.admin
+    .from("delivery_albums")
+    .update(section ? { name: clean, section } : { name: clean })
+    .eq("id", albumId)
+    .eq("delivery_id", deliveryId)
+    .select("id");
   if (error) return { error: error.code === "23505" ? "An album with that name already exists" : "Could not rename the album" };
   if (!data?.length) return { error: "Album not found" };
   revalidateProject(ctx.delivery.project_id, deliveryId);

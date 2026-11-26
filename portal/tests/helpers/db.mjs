@@ -58,6 +58,12 @@ export async function createDb({ upTo } = {}) {
   if (!upTo || upTo >= "036_deliverable_publication.sql") {
     await db.exec("REVOKE UPDATE ON public.deliverables FROM PUBLIC, anon, authenticated;");
   }
+  if (!upTo || upTo >= "042_client_deliveries.sql") {
+    await db.exec(`
+      REVOKE ALL ON public.deliveries, public.delivery_files FROM PUBLIC, anon, authenticated;
+      GRANT SELECT ON public.deliveries, public.delivery_files TO authenticated;
+    `);
+  }
   return db;
 }
 

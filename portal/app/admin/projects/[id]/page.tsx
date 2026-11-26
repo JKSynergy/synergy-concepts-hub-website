@@ -5,6 +5,8 @@ import EditProject from "./edit-project";
 import MilestonesSection from "./milestones-section";
 import UpdatesSection from "@/components/updates-section";
 import DeliverablesSection from "@/components/deliverables-section";
+import DeliveriesSection from "@/components/deliveries-section";
+import { loadProjectDeliveries } from "@/lib/delivery/load";
 import StaffAssignments from "./staff-assignments";
 import type { Milestone, Project, ProjectUpdate, Deliverable } from "@/lib/types";
 import { canPublishDeliverables, isFinance, isInternal, isAdmin as isAdminRole, isOperationalStaff } from "@/lib/security/roles";
@@ -42,6 +44,8 @@ export default async function AdminProjectDetailPage({
     .single();
 
   if (!project) notFound();
+
+  const deliveries = readOnly ? { deliveries: [], configured: false } : await loadProjectDeliveries(supabase, id);
 
   const [
     { data: milestones },
@@ -136,6 +140,16 @@ export default async function AdminProjectDetailPage({
           milestones={(milestones ?? []) as Milestone[]}
           readOnly={readOnly}
         />
+        {!readOnly && (
+          <DeliveriesSection
+            projectId={id}
+            deliveries={deliveries.deliveries}
+            configured={deliveries.configured}
+            isStaff
+            canManage={canPublishDeliverables(profile.role)}
+            isAdmin={isAdmin}
+          />
+        )}
         {!readOnly && (
           <DeliverablesSection
             projectId={id}

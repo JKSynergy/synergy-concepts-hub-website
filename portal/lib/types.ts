@@ -91,6 +91,35 @@ export interface Deliverable {
   created_at: string;
 }
 
+export type DeliveryStatus = "uploading" | "ready" | "expired" | "deleted";
+
+export interface DeliveryFileView {
+  id: string;
+  delivery_id: string;
+  relative_path: string;
+  size_bytes: number;
+  content_type: string;
+  kind: "image" | "video" | "audio" | "document" | "archive";
+  status: "pending" | "ready";
+  thumb_url: string | null;
+}
+
+export interface Delivery {
+  id: string;
+  project_id: string;
+  title: string;
+  status: DeliveryStatus;
+  is_visible_to_client: boolean;
+  file_count: number;
+  total_bytes: number;
+  created_at: string;
+  ready_at: string | null;
+  published_at: string | null;
+  expires_at: string | null;
+  purged_at: string | null;
+  files: DeliveryFileView[];
+}
+
 export const BOOKING_TYPES = [
   "consultation",
   "service_package",

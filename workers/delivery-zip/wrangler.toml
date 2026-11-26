@@ -1,0 +1,14 @@
+# SCH "Download all" Worker for client deliveries.
+# Deploy:  npx wrangler deploy
+# Secret:  npx wrangler secret put DELIVERY_ZIP_SECRET   (same value as the portal's DELIVERY_ZIP_SECRET)
+name = "sch-delivery-zip"
+main = "src/index.ts"
+compatibility_date = "2025-01-15"
+workers_dev = true
+
+[[r2_buckets]]
+binding = "DELIVERIES"
+bucket_name = "sch-client-deliveries"
+
+[observability]
+enabled = true

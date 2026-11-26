@@ -4,11 +4,17 @@
   "outputDirectory": ".next",
   "installCommand": "npm install",
   "framework": "nextjs",
-  "regions": ["iad1"],
+  "regions": [
+    "iad1"
+  ],
   "crons": [
     {
       "path": "/api/internal/provider-monitoring/run",
       "schedule": "0 0 * * *"
+    },
+    {
+      "path": "/api/internal/deliveries/cleanup",
+      "schedule": "30 1 * * *"
     }
   ]
 }

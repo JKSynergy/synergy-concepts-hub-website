@@ -23,6 +23,13 @@ export const SAFE_OVERRIDES = Object.freeze({
   NEXT_PUBLIC_WEBSITE_URL: "",      // login "back to website" link falls back to "/"
   MARKETING_SITE_ORIGIN: "",        // public quote endpoint accepts no cross-origin caller
   EMAIL_FROM: "SCH Portal DEV <noreply@example.test>",
+  R2_ACCOUNT_ID: "",                // client deliveries say "storage not set up"; DEV never touches R2
+  R2_ACCESS_KEY_ID: "",
+  R2_SECRET_ACCESS_KEY: "",
+  R2_BUCKET: "",
+  R2_ENDPOINT: "",
+  DELIVERY_ZIP_URL: "",             // "Download all" says "not set up"
+  DELIVERY_ZIP_SECRET: "",
   NEXT_TELEMETRY_DISABLED: "1",
 });
 

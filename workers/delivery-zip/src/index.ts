@@ -1,0 +1,131 @@
+// SCH "Download all" Worker.
+//
+// GET /zip/<token>/<part>
+//   <token>  signed by the portal (HMAC-SHA256, 15 minutes) after the client's
+//            own session proved they may see the delivery
+//   <part>   1-based; very large deliveries are zipped 900 files per part
+//
+// Streams a stored ZIP of the delivery straight from the private R2 bucket.
+// Nothing is buffered: each file's R2 body is piped into the response.
+
+import { planZip, type ZipEntry } from "./zip";
+
+export interface Env {
+  DELIVERIES: R2Bucket;
+  DELIVERY_ZIP_SECRET: string;
+  PORTAL_ORIGIN?: string;
+}
+
+const FILES_PER_ZIP = 900; // must match DELIVERY_FILES_PER_ZIP in the portal
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const CONTEXT = "sch-delivery-zip-v1\0";
+
+type Manifest = {
+  v: 1;
+  delivery_id: string;
+  project_id: string;
+  zip_name: string;
+  files: { key: string; name: string; size: number; crc32: number }[];
+};
+
+function b64urlToBytes(s: string): Uint8Array {
+  const b64 = s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4);
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function verifyToken(token: string, secret: string): Promise<{ p: string; d: string } | null> {
+  if (!secret || secret.length < 32 || token.length > 1024) return null;
+  const [encoded, sig, extra] = token.split(".");
+  if (!encoded || !sig || extra !== undefined) return null;
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+  let sigBytes: Uint8Array;
+  try {
+    sigBytes = b64urlToBytes(sig);
+  } catch {
+    return null;
+  }
+  const ok = await crypto.subtle.verify("HMAC", key, sigBytes, new TextEncoder().encode(CONTEXT + encoded));
+  if (!ok) return null;
+  let p: { v?: number; p?: string; d?: string; exp?: number };
+  try {
+    p = JSON.parse(new TextDecoder().decode(b64urlToBytes(encoded)));
+  } catch {
+    return null;
+  }
+  if (p.v !== 1 || !UUID.test(p.p ?? "") || !UUID.test(p.d ?? "") || typeof p.exp !== "number" || p.exp < Date.now()) return null;
+  return { p: p.p!, d: p.d! };
+}
+
+const text = (status: number, body: string) =>
+  new Response(body, { status, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+
+function contentDisposition(name: string): string {
+  const ascii = name.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`;
+}
+
+export default {
+  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const url = new URL(req.url);
+    if (req.method !== "GET" && req.method !== "HEAD") return text(405, "Method not allowed");
+    const m = url.pathname.match(/^\/zip\/([A-Za-z0-9_\-.]+)\/(\d{1,3})$/);
+    if (!m) return text(404, "Not found");
+
+    const claim = await verifyToken(m[1], env.DELIVERY_ZIP_SECRET);
+    if (!claim) return text(403, "This download link has expired. Go back to the portal and choose Download all again.");
+
+    const prefix = `d/${claim.p}/${claim.d}/`;
+    const manifestObj = await env.DELIVERIES.get(`${prefix}manifest.json`);
+    if (!manifestObj) return text(404, "This delivery is no longer available.");
+    const manifest = (await manifestObj.json()) as Manifest;
+    if (manifest.v !== 1 || manifest.delivery_id !== claim.d || manifest.project_id !== claim.p) return text(404, "Not found");
+
+    const parts = Math.max(1, Math.ceil(manifest.files.length / FILES_PER_ZIP));
+    const part = Number(m[2]);
+    if (part < 1 || part > parts) return text(404, "Not found");
+    const files = manifest.files.slice((part - 1) * FILES_PER_ZIP, part * FILES_PER_ZIP);
+    // Only keys inside this delivery's own folder are ever read.
+    if (files.some((f) => !f.key.startsWith(`${prefix}f/`) || !Number.isSafeInteger(f.size) || f.size <= 0)) {
+      return text(500, "Delivery manifest is invalid");
+    }
+
+    const entries: ZipEntry[] = files.map((f) => ({ name: f.name, size: f.size, crc32: f.crc32 }));
+    const plan = planZip(entries, manifestObj.uploaded);
+    const baseName = manifest.zip_name.replace(/\.zip$/i, "");
+    const name = parts > 1 ? `${baseName} (part ${part} of ${parts}).zip` : `${baseName}.zip`;
+    const headers = {
+      "content-type": "application/zip",
+      "content-length": String(plan.length),
+      "content-disposition": contentDisposition(name),
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+    };
+    if (req.method === "HEAD") return new Response(null, { headers });
+
+    const { readable, writable } = new FixedLengthStream(plan.length);
+    const pump = async () => {
+      try {
+        for (let i = 0; i < files.length; i++) {
+          const w = writable.getWriter();
+          await w.write(plan.headers[i]);
+          w.releaseLock();
+          const obj = await env.DELIVERIES.get(files[i].key);
+          if (!obj || obj.size !== files[i].size) throw new Error(`missing or changed: ${files[i].key}`);
+          // Native pipe: bytes move without passing through JavaScript.
+          await obj.body.pipeTo(writable, { preventClose: true });
+        }
+        const w = writable.getWriter();
+        await w.write(plan.trailer);
+        await w.close();
+      } catch (e) {
+        console.error("zip stream failed", e instanceof Error ? e.message : e);
+        await writable.abort(e).catch(() => undefined);
+      }
+    };
+    ctx.waitUntil(pump());
+    return new Response(readable, { headers });
+  },
+};

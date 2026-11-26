@@ -5,6 +5,8 @@ import { PageHeader, PROJECT_TONE, StatusMark } from "@/components/ux/primitives
 import ClientMilestones from "./client-milestones";
 import UpdatesSection from "@/components/updates-section";
 import DeliverablesSection from "@/components/deliverables-section";
+import DeliveriesSection from "@/components/deliveries-section";
+import { loadProjectDeliveries } from "@/lib/delivery/load";
 import {
   type Milestone,
   type ProjectUpdate,
@@ -32,6 +34,8 @@ export default async function ClientProjectDetailPage({
     .single();
 
   if (!project) notFound();
+
+  const deliveries = await loadProjectDeliveries(supabase, id);
 
   const [{ data: milestones }, { data: updates }, { data: deliverables }] =
     await Promise.all([
@@ -96,6 +100,15 @@ export default async function ClientProjectDetailPage({
       </div>
 
       <ClientMilestones projectId={id} milestones={(milestones ?? []) as Milestone[]} />
+
+      <DeliveriesSection
+        projectId={id}
+        deliveries={deliveries.deliveries}
+        configured={deliveries.configured}
+        isStaff={false}
+        canManage={false}
+        isAdmin={false}
+      />
 
       <DeliverablesSection
         projectId={id}

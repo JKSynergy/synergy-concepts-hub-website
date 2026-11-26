@@ -801,3 +801,28 @@ html[data-theme="dark"] .ux .text-amber-600 { color: var(--ux-warning); }
   .ux .ux-row > .ux-textbtn { justify-self: end; }
   .ux .ux-btn, .ux .ux-button, .ux .ux-button-secondary { min-height: 40px; }
 }
+
+/* ── Client deliveries (photo and video folders) ─────────────────────────
+   Hairline rules, square corners, no cards: the same language as the rest
+   of the portal. */
+.ux-delivery { padding: 20px 0 24px; border-bottom: 1px solid var(--ux-line); }
+.ux-delivery-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 24px; }
+.ux-delivery-head h3 { font: 600 17px/1.3 var(--ux-f-display); color: var(--ux-strong); }
+.ux-delivery-head p { margin-top: 2px; font-size: 13px; }
+.ux-dgrid { list-style: none; margin: 16px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 4px; }
+.ux-dgrid button { display: block; width: 100%; aspect-ratio: 1 / 1; padding: 0; border: 0; border-radius: 0; background: var(--ux-stone); cursor: zoom-in; overflow: hidden; }
+.ux-dgrid img { display: block; width: 100%; height: 100%; object-fit: cover; transition: opacity .12s; }
+.ux-dgrid button:hover img { opacity: .85; }
+.ux-dgrid button:focus-visible { outline: 2px solid var(--ux-orange); outline-offset: 2px; }
+@media (max-width: 560px) { .ux-dgrid { grid-template-columns: repeat(3, 1fr); gap: 2px; } }
+
+.ux-dz { margin-top: 20px; padding: 28px 20px; border: 1px dashed var(--ux-line-strong); border-radius: 0; text-align: center; background: var(--ux-subtle); transition: border-color .12s, background .12s; }
+.ux-dz.is-over { border-color: var(--ux-orange); background: var(--ux-stone); }
+.ux-dz-title { font: 600 15px/1.3 var(--ux-f-display); color: var(--ux-strong); margin-bottom: 4px; }
+
+.ux-dprogress { height: 6px; background: var(--ux-stone); border-radius: 0; overflow: hidden; }
+.ux-dprogress > span { display: block; height: 100%; background: var(--ux-orange); transition: width .3s linear; }
+
+.ux-viewer-bar { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 12px; }
+.ux-viewer-bar h3 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ux-viewer img { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto; object-fit: contain; background: var(--ux-stone); }

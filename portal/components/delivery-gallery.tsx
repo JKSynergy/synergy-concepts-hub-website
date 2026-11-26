@@ -18,7 +18,9 @@ import {
   moveFilesToAlbum,
   renameAlbum,
   getShareLink,
+  renameDelivery,
   resetShareLink,
+  setAlbumCover,
   setDeliveryCover,
   setDeliveryDownloads,
   setFavourite,
@@ -96,7 +98,13 @@ export default function DeliveryGallery({
     }));
   }, [photoAlbums, photos, common, mode]);
 
-  const [tab, setTab] = useState<string>("all");
+  const [tab, setTabState] = useState<string>("all");
+  // Changing album brings its cover into view if the page was scrolled past it.
+  const setTab = (key: string) => {
+    setTabState(key);
+    const cover = document.querySelector(".ux-gal-cover");
+    if (cover && key.startsWith("a:") && cover.getBoundingClientRect().bottom < 0) cover.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
   const activeTab = tabs.find((x) => x.key === tab);
   const shown = useMemo(() => {
     if (tab === "favourites") return photos.filter((f) => f.favourite);
@@ -121,7 +129,14 @@ export default function DeliveryGallery({
   const showFilms = filmGroups.length > 0;
   const showPhotos = photos.length > 0 || mode === "staff" || !showFilms;
 
-  const [viewer, setViewer] = useState<{ list: DeliveryFileView[]; index: number } | null>(null);
+  const [viewer, setViewer] = useState<{ list: DeliveryFileView[]; index: number; album?: DeliveryAlbum } | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+
+  // Opening an album shows that album's cover (chosen by staff, else its first photo).
+  const albumCover = activeTab?.album
+    ? photos.find((f) => f.id === activeTab.album!.cover_file_id && activeTab.match(f)) ?? photos.find(activeTab.match)
+    : undefined;
+  const coverSrc = albumCover ? albumCover.preview_url ?? albumCover.thumb_url : d.cover_url;
   const [busy, setBusy] = useState<string | null>(null);
   const [share, setShare] = useState<string | null>(null);
   const [zipParts, setZipParts] = useState<{ label: string; urls: string[] } | null>(null);
@@ -223,17 +238,25 @@ export default function DeliveryGallery({
 
   return (
     <div className="ux-gal" onContextMenu={mode !== "staff" && !canDownload ? (e) => e.preventDefault() : undefined}>
-      {d.cover_url && (
+      {coverSrc && (
         <div className="ux-gal-cover">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={d.cover_url} alt="" />
+          <img key={coverSrc} src={coverSrc} alt="" />
+          {albumCover && activeTab?.album && <span className="ux-gal-covername">{activeTab.album.name}</span>}
         </div>
       )}
 
       <header className="ux-gal-head">
         <div>
           {heading && <p className="ux-gal-kicker">{heading}</p>}
-          <h1>{d.title}</h1>
+          <h1>
+            {d.title}
+            {mode === "staff" && (
+              <button type="button" className="ux-textbtn ux-gal-rename" onClick={() => setRenaming(d.title)} data-action="rename-gallery">
+                Rename
+              </button>
+            )}
+          </h1>
           <p className="ux-muted">
             {date && <>{date} · </>}
             {photos.length > 0 && <>{photos.length.toLocaleString()} {photos.length === 1 ? "photo" : "photos"}</>}
@@ -410,7 +433,7 @@ export default function DeliveryGallery({
             <JustifiedGrid
               files={shown}
               onOpen={(i) => {
-                if (!organising) return setViewer({ list: shown, index: i });
+                if (!organising) return setViewer({ list: shown, index: i, album: activeTab?.album });
                 const id = shown[i].id;
                 setSelected((prev) => {
                   const next = new Set(prev);
@@ -526,7 +549,20 @@ export default function DeliveryGallery({
                   const res = await setDeliveryCover(d.project_id, d.id, f.id);
                   if (res.error) toast(res.error, "error");
                   else {
-                    toast("Cover photo set");
+                    toast("Gallery cover set");
+                    router.refresh();
+                  }
+                }
+              : undefined
+          }
+          albumName={mode === "staff" ? viewer.album?.name : undefined}
+          onAlbumCover={
+            mode === "staff" && viewer.album
+              ? async (f) => {
+                  const res = await setAlbumCover(d.id, viewer.album!.id, f.id);
+                  if (res.error) toast(res.error, "error");
+                  else {
+                    toast(`Cover for ${viewer.album!.name} set`);
                     router.refresh();
                   }
                 }
@@ -585,6 +621,31 @@ export default function DeliveryGallery({
       )}
 
       {upload && <UploadDialog projectId={d.project_id} add={upload} onClose={() => setUpload(null)} />}
+
+      {renaming !== null && (
+        <Dialog onClose={() => setRenaming(null)} labelledBy="rg-title">
+          <h3 id="rg-title">Rename gallery</h3>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setBusy("rename");
+              const res = await renameDelivery(d.id, renaming);
+              setBusy(null);
+              if (res.error) return toast(res.error, "error");
+              toast("Gallery renamed");
+              setRenaming(null);
+              router.refresh();
+            }}
+          >
+            <input className="ux-input" autoFocus style={{ marginTop: 16, width: "100%" }} value={renaming} maxLength={180} onChange={(e) => setRenaming(e.target.value)} aria-label="Gallery name" />
+            <p className="ux-muted" style={{ marginTop: 8, fontSize: 13 }}>This is the name your client sees, for example &quot;Juliet&apos;s Kukyala&quot;.</p>
+            <div className="ux-dialog-actions">
+              <button type="button" className="ux-btn ux-btn--secondary" onClick={() => setRenaming(null)}>Cancel</button>
+              <button type="submit" className="ux-btn ux-btn--primary" disabled={busy === "rename" || !renaming.trim()}>Save</button>
+            </div>
+          </form>
+        </Dialog>
+      )}
     </div>
   );
 }
@@ -680,6 +741,8 @@ function Lightbox({
   onDownload,
   onFavourite,
   onCover,
+  onAlbumCover,
+  albumName,
 }: {
   files: DeliveryFileView[];
   index: number;
@@ -690,6 +753,8 @@ function Lightbox({
   onDownload: (f: DeliveryFileView) => void;
   onFavourite?: (f: DeliveryFileView) => void;
   onCover?: (f: DeliveryFileView) => void;
+  onAlbumCover?: (f: DeliveryFileView) => void;
+  albumName?: string;
 }) {
   const f = files[index];
   const [playing, setPlaying] = useState(false);
@@ -769,7 +834,12 @@ function Lightbox({
               ♥ {f.favourite ? "Favourite" : "Add to favourites"}
             </button>
           )}
-          {onCover && f.kind === "image" && <button type="button" onClick={() => onCover(f)}>Set as cover</button>}
+          {onAlbumCover && f.kind === "image" && (
+            <button type="button" onClick={() => onAlbumCover(f)} data-action="set-album-cover">Cover of {albumName}</button>
+          )}
+          {onCover && f.kind === "image" && (
+            <button type="button" onClick={() => onCover(f)} data-action="set-gallery-cover">{onAlbumCover ? "Gallery cover" : "Set as cover"}</button>
+          )}
           {canDownload && <button type="button" onClick={() => onDownload(f)}>Download</button>}
           <button type="button" onClick={onClose} aria-label="Close">✕</button>
         </span>

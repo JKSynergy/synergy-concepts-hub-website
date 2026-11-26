@@ -244,3 +244,20 @@ test("files still uploading into a published gallery stay hidden from the client
   assert.ok(!(await ids(CLIENT_A)).includes(NEW), "pending file hidden from the client");
   assert.ok((await ids(STAFF)).includes(NEW), "staff see it");
 });
+
+test("album covers must be a finished file of the same delivery", async () => {
+  const db = await setup();
+  const A1 = "50000000-0000-0000-0000-000000000011";
+  const PENDING = "60000000-0000-0000-0000-000000000011";
+  await asService(db, () => db.exec(`
+    INSERT INTO public.delivery_albums (id, delivery_id, name) VALUES ('${A1}', '${D}', 'Makeover');
+    INSERT INTO public.delivery_files (id, delivery_id, project_id, relative_path, size_bytes, content_type, kind, object_key)
+    VALUES ('${PENDING}', '${D}', '${PROJECT_A}', 'Makeover/p.jpg', 10, 'image/jpeg', 'image', '${pre(PROJECT_A, D)}f/${PENDING}');
+    UPDATE public.delivery_albums SET cover_file_id = '${F1}' WHERE id = '${A1}';`));
+  const cover = (await db.query(`SELECT cover_file_id FROM public.delivery_albums WHERE id = '${A1}'`)).rows[0].cover_file_id;
+  assert.equal(cover, F1);
+  await rejects(asService(db, () => db.exec(`UPDATE public.delivery_albums SET cover_file_id = '${PENDING}' WHERE id = '${A1}'`)), "not finished");
+  const otherFile = (await db.query(`SELECT id FROM public.delivery_files WHERE delivery_id = '${D_B}' LIMIT 1`)).rows[0]?.id;
+  if (otherFile) await rejects(asService(db, () => db.exec(`UPDATE public.delivery_albums SET cover_file_id = '${otherFile}' WHERE id = '${A1}'`)), "other delivery");
+  await rejects(asUser(db, STAFF, () => db.exec(`UPDATE public.delivery_albums SET cover_file_id = NULL WHERE id = '${A1}'`)), "server only");
+});

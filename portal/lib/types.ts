@@ -135,6 +135,8 @@ export interface DeliveryAlbum {
   name: string;
   /** which part of the gallery: Photos, or Films (Highlights, Feature film, Full video…) */
   section: "photos" | "films";
+  /** the photo shown at the top when the album is opened (staff choose it) */
+  cover_file_id?: string | null;
 }
 
 export interface Delivery {

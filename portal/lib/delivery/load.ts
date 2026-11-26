@@ -102,16 +102,21 @@ function coverOf(files: FileRow[], coverId: string | null): FileRow | undefined 
 }
 
 async function albumsOf(supabase: Supa, deliveryId: string) {
-  const first = await supabase.from("delivery_albums").select("id, name, section").eq("delivery_id", deliveryId).order("position").order("created_at");
-  let data: { id: string; name: string; section?: string }[] | null = first.data;
-  if (first.error) {
-    // Before migration 045 albums have no section: everything is Photos.
-    data = (await supabase.from("delivery_albums").select("id, name").eq("delivery_id", deliveryId).order("position").order("created_at")).data;
+  // Newest columns first; older databases (before migrations 046 / 045) get what they have.
+  type Row = { id: string; name: string; section?: string; cover_file_id?: string | null };
+  let data: Row[] | null = null;
+  for (const cols of ["id, name, section, cover_file_id", "id, name, section", "id, name"]) {
+    const res = await supabase.from("delivery_albums").select(cols).eq("delivery_id", deliveryId).order("position").order("created_at");
+    if (!res.error) {
+      data = res.data as unknown as Row[];
+      break;
+    }
   }
-  return ((data ?? []) as { id: string; name: string; section?: string }[]).map((a) => ({
+  return (data ?? []).map((a) => ({
     id: a.id,
     name: a.name,
     section: a.section === "films" ? "films" : "photos",
+    cover_file_id: a.cover_file_id ?? null,
   })) as DeliveryAlbum[];
 }
 

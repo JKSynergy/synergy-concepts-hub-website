@@ -299,8 +299,16 @@ textarea.ux-input { min-height: 84px; resize: vertical; }
     display: flex; align-items: center; gap: 14px; position: sticky; top: 0; z-index: 30;
     padding: 0 20px; height: 54px; background: var(--ux-chrome); color: #fff;
   }
-  .ux-topbar button { background: none; border: 0; color: #fff; font: 500 14px var(--ux-f-body); cursor: pointer; padding: 8px 0; min-height: 44px; }
-  .ux-topbar b { font: 600 14px var(--ux-f-display); letter-spacing: -.02em; }
+  /* Brand on the left, Menu on the right: far apart so one cannot be tapped for the other. */
+  .ux-topbar { flex-direction: row-reverse; justify-content: space-between; gap: 24px; }
+  .ux-topbar button {
+    display: inline-flex; align-items: center; gap: 10px; flex: none;
+    background: none; border: 1px solid rgba(255,255,255,.28); border-radius: 0; color: #fff;
+    font: 500 14px var(--ux-f-body); cursor: pointer; padding: 0 14px; min-height: 40px; min-width: 44px;
+  }
+  .ux-topbar button::before { content: ""; width: 16px; height: 2px; background: currentColor; box-shadow: 0 -5px 0 currentColor, 0 5px 0 currentColor; }
+  .ux-topbar button:active { background: rgba(255,255,255,.1); }
+  .ux-topbar b { font: 600 14px var(--ux-f-display); letter-spacing: -.02em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
   .ux-side { position: fixed; inset: 0 auto 0 0; z-index: 50; transform: translateX(-100%); visibility: hidden; transition: transform .18s ease-out, visibility 0s linear .18s; }
   .ux-side.is-open { transform: none; visibility: visible; transition-delay: 0s; }
   .ux-scrim { display: block; position: fixed; inset: 0; z-index: 45; background: rgba(11,15,25,.55); }
@@ -951,3 +959,10 @@ html[data-theme="dark"] .ux-dialog--full { box-shadow: none; }
 .ux-film-name { font-weight: 600; color: var(--ux-strong); margin-right: auto; }
 .ux-org-sec { margin: 4px 0 2px; font-size: 12px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--ux-muted); }
 .ux-org-row .ux-org-section { flex: 0 0 auto; width: auto; min-width: 110px; }
+
+/* Album covers and gallery rename */
+.ux-gal-cover { position: relative; }
+.ux-gal-cover img { animation: ux-cover-in .25s ease-out; }
+@keyframes ux-cover-in { from { opacity: .4; } to { opacity: 1; } }
+.ux-gal-covername { position: absolute; left: 0; bottom: 0; padding: 10px 18px; background: rgba(0,0,0,.55); color: #fff; font: 600 clamp(16px, 2vw, 22px)/1.2 var(--ux-f-display); letter-spacing: -.01em; }
+.ux-gal-rename { margin-left: 14px; font: 500 14px var(--ux-f-body); vertical-align: middle; }

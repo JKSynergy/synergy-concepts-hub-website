@@ -956,3 +956,41 @@ export async function moveFilesToAlbum(deliveryId: string, fileIds: string[], al
   revalidateProject(ctx.delivery.project_id, deliveryId);
   return {};
 }
+
+// ── Staff: gallery name and album covers ────────────────────────────────────
+
+/** Rename the gallery itself (the title clients see). */
+export async function renameDelivery(deliveryId: string, title: string): Promise<Result> {
+  const ctx = await staffDelivery(deliveryId);
+  if ("error" in ctx) return { error: ctx.error };
+  const clean = cleanDeliveryTitle(title);
+  if (!clean) return { error: "Enter a title of 180 characters or fewer" };
+  const { data, error } = await ctx.admin.from("deliveries").update({ title: clean }).eq("id", deliveryId).select("id");
+  if (error || !data?.length) return { error: "Could not rename the gallery" };
+  revalidateProject(ctx.delivery.project_id, deliveryId);
+  return {};
+}
+
+/** The photo shown at the top when someone opens this album. */
+export async function setAlbumCover(deliveryId: string, albumId: string, fileId: string): Promise<Result> {
+  const ctx = await staffDelivery(deliveryId);
+  if ("error" in ctx) return { error: ctx.error };
+  if (!isUuid(albumId) || !isUuid(fileId)) return { error: "Invalid request" };
+  const { data: file } = await ctx.admin
+    .from("delivery_files")
+    .select("id, status, thumb_key")
+    .eq("id", fileId)
+    .eq("delivery_id", deliveryId)
+    .maybeSingle();
+  if (!file || file.status !== "ready" || !file.thumb_key) return { error: "Choose a photo from this gallery" };
+  const { data, error } = await ctx.admin
+    .from("delivery_albums")
+    .update({ cover_file_id: fileId })
+    .eq("id", albumId)
+    .eq("delivery_id", deliveryId)
+    .select("id");
+  if (error) return { error: "Could not set the album cover (has migration 046 been run?)" };
+  if (!data?.length) return { error: "Album not found" };
+  revalidateProject(ctx.delivery.project_id, deliveryId);
+  return {};
+}

@@ -23,7 +23,13 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [galleryGuest, setGalleryGuest] = useState(false);
   const router = useRouter();
+
+  // Someone opened a photo gallery address that needs the owner's sign-in.
+  useEffect(() => {
+    setGalleryGuest(/\/gallery\//.test(new URLSearchParams(window.location.search).get("next") ?? ""));
+  }, []);
 
   // Surface OAuth errors returned to /login?error=...
   useEffect(() => {
@@ -159,6 +165,13 @@ export default function LoginPage() {
           <p className="ux-muted" style={{ margin: "8px 0 28px" }}>
             First time here? Use the link in your invitation email to set a password, then sign in.
           </p>
+
+          {galleryGuest && (
+            <div className="ux-notice" role="note" style={{ marginBottom: 16 }} data-note="gallery-guest">
+              Were you sent photos to look at? You don&apos;t need an account. Ask the person who sent this to open their
+              gallery and use the <b>Share</b> button, then send you that link instead.
+            </div>
+          )}
 
           {error && (
             <div className="ux-notice ux-notice--error" role="alert">

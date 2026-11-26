@@ -575,8 +575,8 @@ export default function DeliveryGallery({
         <Dialog onClose={() => setShare(null)} labelledBy="share-title">
           <h3 id="share-title">Share this gallery</h3>
           <p className="ux-muted" style={{ marginTop: 8 }}>
-            Send this link to family and friends. They can view the photos without signing in, but cannot download
-            them. The link stops working when the gallery expires{d.expires_at ? ` (${fmtDate(d.expires_at)})` : ""}.
+            Send this link to family and friends. They can view the photos without an email or password, but cannot
+            download them. Send this link, not the address in your browser bar. The link stops working when the gallery expires{d.expires_at ? ` (${fmtDate(d.expires_at)})` : ""}.
           </p>
           <div className="ux-gal-share">
             <input className="ux-input" readOnly value={share.startsWith("http") ? share : `${location.origin}${share}`} onFocus={(e) => e.target.select()} />

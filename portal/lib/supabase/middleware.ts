@@ -2,6 +2,9 @@ import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 import { adminRouteRedirect, isAdmin, isFinance, landingFor, resolvePostLoginRedirect } from "@/lib/security/roles";
 
+const UUID_RE = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
+export const GALLERY_PATH = new RegExp(`^/(?:client|admin)/projects/(${UUID_RE})/gallery/(${UUID_RE})/?$`);
+
 export async function updateSession(request: NextRequest) {
   const path = request.nextUrl.pathname;
   const isAdminRoute = path.startsWith("/admin");
@@ -74,6 +77,13 @@ export async function updateSession(request: NextRequest) {
 
     if (isProtected) {
       if (!user) {
+        // A gallery address copied from the browser bar and sent to someone
+        // without an account: let the public check send them to the gallery's
+        // view-only share link (if one exists) instead of the sign-in page.
+        const gallery = path.match(GALLERY_PATH);
+        if (gallery) {
+          return NextResponse.redirect(new URL(`/g/open/${gallery[1]}/${gallery[2]}`, request.url));
+        }
         const loginUrl = new URL("/login", request.url);
         if (path !== "/admin" && path !== "/client") {
           loginUrl.searchParams.set("next", `${path}${request.nextUrl.search}`);

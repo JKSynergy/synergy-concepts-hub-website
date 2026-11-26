@@ -107,6 +107,7 @@ export interface DeliveryFileView {
   thumb_url: string | null;
   /** large view: clean when the viewer may download, watermarked otherwise */
   preview_url: string | null;
+  album_id?: string | null;
   /** the signed-in viewer hearted it */
   favourite?: boolean;
   /** staff only: how many people hearted it */
@@ -152,6 +153,7 @@ export interface Delivery {
   favourites: number;
   lock: DeliveryLock;
   share_path?: string | null;
+  albums?: { id: string; name: string }[];
   files: DeliveryFileView[];
 }
 

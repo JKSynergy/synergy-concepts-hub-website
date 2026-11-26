@@ -32,7 +32,6 @@ import {
   canThumbnail,
   cleanDeliveryTitle,
   deliveryPreviewKey,
-  deliveryPreviewWmKey,
   DELIVERY_PREVIEW_MAX_BYTES,
   deliveryManifestKey,
   deliveryObjectKey,
@@ -50,6 +49,7 @@ import { createZipToken } from "@/lib/delivery/zip-token";
 import { purgeDeliveryStorage } from "@/lib/delivery/purge";
 import { getPortalBaseUrl } from "@/lib/portal-url";
 import { shareSecret, shareToken } from "@/lib/delivery/share-token";
+import { commonFolder, setOf } from "@/lib/delivery/gallery";
 
 type Result<T = object> = Partial<T> & { error?: string };
 
@@ -78,9 +78,13 @@ async function canAccessProject(supabase: Awaited<ReturnType<typeof createClient
   return !error && data?.id === projectId;
 }
 
-function revalidateProject(projectId: string) {
+function revalidateProject(projectId: string, deliveryId?: string) {
   revalidatePath(`/admin/projects/${projectId}`);
   revalidatePath(`/client/projects/${projectId}`);
+  if (deliveryId) {
+    revalidatePath(`/admin/projects/${projectId}/gallery/${deliveryId}`);
+    revalidatePath(`/client/projects/${projectId}/gallery/${deliveryId}`);
+  }
 }
 
 type FileRow = {
@@ -209,7 +213,7 @@ export async function resumeDelivery(deliveryId: string): Promise<Result<{ title
   };
 }
 
-type DerivativeUrls = { thumbUrl: string | null; previewUrl: string | null; previewWmUrl: string | null };
+type DerivativeUrls = { thumbUrl: string | null; previewUrl: string | null };
 
 export type PreparedFile =
   | ({ mode: "single"; url: string; contentType: string } & DerivativeUrls)
@@ -234,7 +238,6 @@ export async function prepareDeliveryFile(deliveryId: string, fileId: string): P
   const derivatives: DerivativeUrls = {
     thumbUrl: isPhoto || canPoster(file.content_type) ? jpegPut(deliveryThumbKey(delivery.project_id, deliveryId, file.id)) : null,
     previewUrl: isPhoto ? jpegPut(deliveryPreviewKey(delivery.project_id, deliveryId, file.id)) : null,
-    previewWmUrl: isPhoto ? jpegPut(deliveryPreviewWmKey(delivery.project_id, deliveryId, file.id)) : null,
   };
 
   if (!usesMultipart(file.size_bytes)) {
@@ -308,7 +311,7 @@ async function checkJpeg(cfg: R2Config, key: string, maxBytes: number): Promise<
 export async function completeDeliveryFile(
   deliveryId: string,
   fileId: string,
-  input: { crc32: number; thumbnail: boolean; preview?: boolean; previewWm?: boolean; width?: number | null; height?: number | null }
+  input: { crc32: number; thumbnail: boolean; preview?: boolean; width?: number | null; height?: number | null }
 ): Promise<Result<{ done: true }>> {
   const ctx = await openDeliveryForUpload(deliveryId, fileId);
   if ("error" in ctx) return { error: ctx.error as string };
@@ -343,11 +346,9 @@ export async function completeDeliveryFile(
   const isPhoto = canThumbnail(file.content_type);
   const thumbKey = deliveryThumbKey(delivery.project_id, deliveryId, file.id);
   const previewKey = deliveryPreviewKey(delivery.project_id, deliveryId, file.id);
-  const previewWmKey = deliveryPreviewWmKey(delivery.project_id, deliveryId, file.id);
-  const [hasThumb, hasPreview, hasPreviewWm] = await Promise.all([
+  const [hasThumb, hasPreview] = await Promise.all([
     input?.thumbnail === true && (isPhoto || canPoster(file.content_type)) ? checkJpeg(cfg, thumbKey, DELIVERY_THUMB_MAX_BYTES) : false,
     input?.preview === true && isPhoto ? checkJpeg(cfg, previewKey, DELIVERY_PREVIEW_MAX_BYTES) : false,
-    input?.previewWm === true && isPhoto ? checkJpeg(cfg, previewWmKey, DELIVERY_PREVIEW_MAX_BYTES) : false,
   ]);
   const dim = (v: unknown) => (Number.isInteger(v) && (v as number) > 0 && (v as number) <= 100000 ? (v as number) : null);
 
@@ -358,10 +359,7 @@ export async function completeDeliveryFile(
       completed_at: new Date().toISOString(),
       upload_id: null,
       thumb_key: hasThumb ? thumbKey : null,
-      // A clean preview is only kept together with its watermarked copy, so a
-      // locked gallery never has to fall back to the clean one.
-      preview_key: hasPreview && hasPreviewWm ? previewKey : null,
-      preview_wm_key: hasPreview && hasPreviewWm ? previewWmKey : null,
+      preview_key: hasPreview ? previewKey : null,
       width: dim(input?.width),
       height: dim(input?.height),
       crc32: crc,
@@ -417,6 +415,27 @@ export async function finishDelivery(
     })),
   };
   await putObject(cfg, deliveryManifestKey(delivery.project_id, deliveryId), JSON.stringify(manifest), "application/json");
+
+  // Subfolders become albums (staff can rename, reorder or regroup them later).
+  const common = commonFolder(files.map((f) => f.relative_path));
+  const groups = new Map<string, string[]>();
+  for (const f of files) {
+    const name = setOf(f.relative_path, common).slice(0, 80);
+    groups.set(name, [...(groups.get(name) ?? []), f.id]);
+  }
+  if (groups.size > 1) {
+    const { count: existing } = await admin.from("delivery_albums").select("id", { count: "exact", head: true }).eq("delivery_id", deliveryId);
+    if (!existing) {
+      let position = 0;
+      for (const [name, ids] of groups) {
+        const { data: album } = await admin.from("delivery_albums").insert({ delivery_id: deliveryId, name, position: position++ }).select("id").single();
+        if (!album) continue;
+        for (let i = 0; i < ids.length; i += 500) {
+          await admin.from("delivery_files").update({ album_id: album.id }).eq("delivery_id", deliveryId).in("id", ids.slice(i, i + 500));
+        }
+      }
+    }
+  }
 
   const { data: closed } = await admin
     .from("deliveries")
@@ -625,4 +644,100 @@ export async function resetShareLink(deliveryId: string): Promise<Result<{ url: 
   const admin = createAdminClient();
   await admin.from("delivery_shares").update({ revoked_at: new Date().toISOString() }).eq("delivery_id", deliveryId).is("revoked_at", null);
   return getShareLink(deliveryId);
+}
+
+// ── Staff: albums ───────────────────────────────────────────────────────────
+
+const cleanAlbumName = (v: unknown): string | null => {
+  if (typeof v !== "string") return null;
+  // eslint-disable-next-line no-control-regex
+  const t = v.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
+  return t && t.length <= 80 ? t : null;
+};
+
+/** Staff, with access to the delivery's project, on a delivery that still exists. */
+async function staffDelivery(deliveryId: string) {
+  const s = await requireStaff();
+  if (!s.ok) return { error: "Forbidden" as const };
+  if (!isUuid(deliveryId)) return { error: "Delivery not found" as const };
+  const admin = createAdminClient();
+  const { data: delivery } = await admin.from("deliveries").select("id, project_id, status").eq("id", deliveryId).maybeSingle();
+  if (!delivery || delivery.status === "deleted" || delivery.status === "expired" || !(await canAccessProject(s.supabase, delivery.project_id))) {
+    return { error: "Delivery not found" as const };
+  }
+  return { admin, delivery };
+}
+
+export async function createAlbum(deliveryId: string, name: string): Promise<Result<{ id: string }>> {
+  const ctx = await staffDelivery(deliveryId);
+  if ("error" in ctx) return { error: ctx.error };
+  const clean = cleanAlbumName(name);
+  if (!clean) return { error: "Album names are 1 to 80 characters" };
+  const { data: last } = await ctx.admin.from("delivery_albums").select("position").eq("delivery_id", deliveryId).order("position", { ascending: false }).limit(1).maybeSingle();
+  const { data, error } = await ctx.admin
+    .from("delivery_albums")
+    .insert({ delivery_id: deliveryId, name: clean, position: (last?.position ?? -1) + 1 })
+    .select("id")
+    .single();
+  if (error || !data) return { error: error?.code === "23505" ? "An album with that name already exists" : "Could not create the album" };
+  revalidateProject(ctx.delivery.project_id, deliveryId);
+  return { id: data.id };
+}
+
+export async function renameAlbum(deliveryId: string, albumId: string, name: string): Promise<Result> {
+  const ctx = await staffDelivery(deliveryId);
+  if ("error" in ctx) return { error: ctx.error };
+  const clean = cleanAlbumName(name);
+  if (!clean || !isUuid(albumId)) return { error: "Album names are 1 to 80 characters" };
+  const { data, error } = await ctx.admin.from("delivery_albums").update({ name: clean }).eq("id", albumId).eq("delivery_id", deliveryId).select("id");
+  if (error) return { error: error.code === "23505" ? "An album with that name already exists" : "Could not rename the album" };
+  if (!data?.length) return { error: "Album not found" };
+  revalidateProject(ctx.delivery.project_id, deliveryId);
+  return {};
+}
+
+/** Deleting an album keeps its photos; they just leave the album. */
+export async function deleteAlbum(deliveryId: string, albumId: string): Promise<Result> {
+  const ctx = await staffDelivery(deliveryId);
+  if ("error" in ctx) return { error: ctx.error };
+  if (!isUuid(albumId)) return { error: "Album not found" };
+  const { error } = await ctx.admin.from("delivery_albums").delete().eq("id", albumId).eq("delivery_id", deliveryId);
+  if (error) return { error: "Could not delete the album" };
+  revalidateProject(ctx.delivery.project_id, deliveryId);
+  return {};
+}
+
+export async function moveAlbum(deliveryId: string, albumId: string, direction: -1 | 1): Promise<Result> {
+  const ctx = await staffDelivery(deliveryId);
+  if ("error" in ctx) return { error: ctx.error };
+  if (!isUuid(albumId) || (direction !== -1 && direction !== 1)) return { error: "Invalid request" };
+  const { data: albums } = await ctx.admin.from("delivery_albums").select("id, position").eq("delivery_id", deliveryId).order("position").order("created_at");
+  const list = albums ?? [];
+  const i = list.findIndex((a) => a.id === albumId);
+  const j = i + direction;
+  if (i < 0 || j < 0 || j >= list.length) return {};
+  [list[i], list[j]] = [list[j], list[i]];
+  for (let k = 0; k < list.length; k++) {
+    await ctx.admin.from("delivery_albums").update({ position: k }).eq("id", list[k].id).eq("delivery_id", deliveryId);
+  }
+  revalidateProject(ctx.delivery.project_id, deliveryId);
+  return {};
+}
+
+/** Put photos into an album (or take them out with albumId = null). */
+export async function moveFilesToAlbum(deliveryId: string, fileIds: string[], albumId: string | null): Promise<Result> {
+  const ctx = await staffDelivery(deliveryId);
+  if ("error" in ctx) return { error: ctx.error };
+  if (!Array.isArray(fileIds) || fileIds.length === 0 || fileIds.length > 5000 || !fileIds.every(isUuid)) return { error: "Choose some photos first" };
+  if (albumId !== null) {
+    if (!isUuid(albumId)) return { error: "Album not found" };
+    const { data: album } = await ctx.admin.from("delivery_albums").select("id").eq("id", albumId).eq("delivery_id", deliveryId).maybeSingle();
+    if (!album) return { error: "Album not found" };
+  }
+  for (let i = 0; i < fileIds.length; i += 500) {
+    const { error } = await ctx.admin.from("delivery_files").update({ album_id: albumId }).eq("delivery_id", deliveryId).in("id", fileIds.slice(i, i + 500));
+    if (error) return { error: "Could not move the photos" };
+  }
+  revalidateProject(ctx.delivery.project_id, deliveryId);
+  return {};
 }

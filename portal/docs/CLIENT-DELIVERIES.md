@@ -19,25 +19,30 @@ upload, photo grid, single download and Download all.
   for one zip of everything (zips of 900 files per part for very large jobs).
 - Admins can delete a delivery; its files are removed from R2 straight away.
 
-## Galleries and the payment lock (migration 043)
+## Galleries, albums and the payment lock (migrations 043 and 044)
 
 - Each delivery opens as a **gallery page**: cover photo, title and event date,
-  sets taken from the subfolders (Ceremony, Reception, …), a justified grid that
-  keeps every photo's shape, and a full-screen viewer (arrows, swipe, slideshow).
+  album tabs, a justified grid that keeps every photo's shape, and a
+  full-screen viewer (arrows, swipe, slideshow) that always fits the whole photo.
   Clients heart photos; staff see the count and can copy the file names.
+- **Albums** (044): subfolders of an uploaded folder become albums
+  automatically. On the staff gallery, **Organise albums** creates, renames,
+  reorders and deletes albums, and moves selected photos between them. Clients
+  see each album as a tab. Deleting an album keeps its photos.
 - **Downloads are locked until the project is paid.** Originals and "Download
   all" open only when the project has at least one issued invoice and every
   issued invoice on that project is paid in full. Invoices on other projects do
   not count. Staff can **Allow downloads now** for one delivery (audited).
-- **Watermark only while locked.** The uploader's browser makes a 640 px
-  thumbnail, a clean 2048 px preview and a watermarked 2048 px preview of each
-  photo. Locked viewers are only ever given the watermarked preview; once the
-  invoice is cleared the same gallery shows clean previews.
-- Videos get a poster frame; they play only once downloads are open.
+  Before that, clients view web-size previews (2048 px); there is no watermark.
+- The uploader's browser makes a 640 px thumbnail and a 2048 px preview of each
+  photo, and a poster frame for each video. Videos play only once downloads
+  are open. (Migration 043 also added a `preview_wm_key` column for watermarked
+  previews; it is no longer used.)
 - **Share links** (`/g/<token>`, signed with `DELIVERY_ZIP_SECRET`; changing
-  that secret stops every existing share link): the client (or staff) creates a view-only
-  link for family and guests. No sign-in, never downloadable, watermarked until
-  paid, stops working when the delivery expires or the link is reset.
+  that secret stops every existing share link): the client (or staff) creates
+  a view-only link and can send it straight to WhatsApp or email. No sign-in,
+  never downloadable, stops working when the delivery expires or the link is
+  reset.
 - Deliveries uploaded before migration 043 have no previews: they show
   thumbnails only. Upload again to get full previews.
 

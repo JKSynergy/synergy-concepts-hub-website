@@ -199,3 +199,23 @@ test("preview keys must sit in the delivery's own folder", async () => {
   await rejects(asService(db, () => db.exec(`UPDATE public.delivery_files SET preview_key = '${pre(PROJECT_B, D_B)}p/${F1}.jpg' WHERE id = '${F1}'`)));
   await rejects(asService(db, () => db.exec(`UPDATE public.delivery_files SET preview_wm_key = '${pre(PROJECT_A, D)}p/${F1}.jpg' WHERE id = '${F1}'`)));
 });
+
+test("albums: one delivery only, read by the owner and staff, written only by the server", async () => {
+  const db = await setup();
+  const A1 = "50000000-0000-0000-0000-000000000001";
+  const AB = "50000000-0000-0000-0000-000000000009";
+  await rejects(asUser(db, STAFF, () => db.exec(`INSERT INTO public.delivery_albums (id, delivery_id, name) VALUES ('${A1}', '${D}', 'Ceremony')`)), "staff writes go through the server");
+  await asService(db, () => db.exec(`
+    INSERT INTO public.delivery_albums (id, delivery_id, name, position) VALUES ('${A1}', '${D}', 'Ceremony', 0), ('${AB}', '${D_B}', 'B album', 0);
+    UPDATE public.delivery_files SET album_id = '${A1}' WHERE id = '${F1}';`));
+  await rejects(asService(db, () => db.exec(`UPDATE public.delivery_files SET album_id = '${AB}' WHERE id = '${F1}'`)), "album of another delivery");
+  await rejects(asService(db, () => db.exec(`INSERT INTO public.delivery_albums (delivery_id, name) VALUES ('${D}', 'Ceremony')`)), "duplicate name");
+  const names = (user) => asUser(db, user, async () => (await db.query(`SELECT name FROM public.delivery_albums ORDER BY name`)).rows.map((r) => r.name));
+  assert.deepEqual(await names(CLIENT_A), ["Ceremony"]);
+  assert.deepEqual(await names(CLIENT_B), ["B album"]);
+  assert.deepEqual(await names(STAFF), ["B album", "Ceremony"]);
+  // Deleting an album keeps its photos.
+  await asService(db, () => db.exec(`DELETE FROM public.delivery_albums WHERE id = '${A1}'`));
+  const f = (await db.query(`SELECT album_id, status FROM public.delivery_files WHERE id = '${F1}'`)).rows[0];
+  assert.deepEqual(f, { album_id: null, status: "ready" });
+});

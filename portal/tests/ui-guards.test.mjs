@@ -22,6 +22,7 @@ const EXTERNAL_TAB_ALLOWLIST = new Set([
   "app/admin/clients/[id]/page.tsx", // client's own external portal URL
   "app/client/profile/page.tsx", // client's own external portal URL
   "components/deliverables-section.tsx", // signed file-download URL
+  "components/delivery-gallery.tsx", // "Share on WhatsApp" opens wa.me
 ]);
 
 test("internal routes never open in a new tab", () => {

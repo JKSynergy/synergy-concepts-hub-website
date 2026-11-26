@@ -2,14 +2,19 @@
 
 // Client gallery for a delivery: cover, sets, justified grid, full-screen
 // viewer with slideshow and swipe, favourites, sharing, and the payment lock.
-// The server decides what each viewer gets (clean or watermarked previews,
-// whether originals can be downloaded); this component only presents it.
+// Albums are made by staff (subfolders become albums automatically). The server
+// decides whether originals can be downloaded; this component only presents it.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  createAlbum,
+  deleteAlbum,
   getDeliveryFileLink,
   getDeliveryZipLink,
+  moveAlbum,
+  moveFilesToAlbum,
+  renameAlbum,
   getShareLink,
   resetShareLink,
   setDeliveryCover,
@@ -50,24 +55,38 @@ export default function DeliveryGallery({
   const media = useMemo(() => files.filter((f) => (f.kind === "image" || f.kind === "video") && f.thumb_url), [files]);
   const others = useMemo(() => files.filter((f) => !media.includes(f)), [files, media]);
   const common = useMemo(() => commonFolder(media.map((f) => f.relative_path)), [media]);
-  const sets = useMemo(() => {
+  const albums = d.albums ?? [];
+  // Tabs: the staff's albums, or (for older deliveries without albums) the upload's subfolders.
+  const tabs = useMemo(() => {
+    if (albums.length) {
+      const list: { key: string; label: string; match: (f: DeliveryFileView) => boolean }[] = albums.map((a) => ({
+        key: `a:${a.id}`,
+        label: a.name,
+        match: (f: DeliveryFileView) => f.album_id === a.id,
+      }));
+      if (mode === "staff" && media.some((f) => !f.album_id)) list.push({ key: "none", label: "Not in an album", match: (f) => !f.album_id });
+      return list.map((t) => ({ ...t, count: media.filter(t.match).length })).filter((t) => t.count > 0 || mode === "staff");
+    }
     const m = new Map<string, number>();
     for (const f of media) m.set(setOf(f.relative_path, common), (m.get(setOf(f.relative_path, common)) ?? 0) + 1);
-    return m.size > 1 ? [...m.entries()] : [];
-  }, [media, common]);
+    if (m.size < 2) return [];
+    return [...m.entries()].map(([name, count]) => ({ key: `s:${name}`, label: name, count, match: (f: DeliveryFileView) => setOf(f.relative_path, common) === name }));
+  }, [albums, media, common, mode]);
 
   const [tab, setTab] = useState<string>("all");
   const shown = useMemo(() => {
     if (tab === "favourites") return media.filter((f) => f.favourite);
-    if (tab === "all") return media;
-    return media.filter((f) => setOf(f.relative_path, common) === tab);
-  }, [media, tab, common]);
+    const t = tabs.find((x) => x.key === tab);
+    return t ? media.filter(t.match) : media;
+  }, [media, tab, tabs]);
   const favCount = media.filter((f) => f.favourite).length;
 
   const [viewer, setViewer] = useState<number | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [share, setShare] = useState<string | null>(null);
   const [zipParts, setZipParts] = useState<string[] | null>(null);
+  const [organising, setOrganising] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const lock = d.lock;
   const canDownload = mode !== "guest" && lock.canDownload;
@@ -113,7 +132,7 @@ export default function DeliveryGallery({
     const ok = await askConfirm({
       title: unlock ? "Allow downloads now?" : "Lock downloads again?",
       body: unlock
-        ? "The client can download originals and the watermark is removed, even though the project's invoices are not cleared."
+        ? "The client can download the original files, even though the project's invoices are not cleared."
         : "Downloads close again until the project's invoices are paid in full.",
       confirmLabel: unlock ? "Allow downloads" : "Lock downloads",
       destructive: !unlock,
@@ -178,6 +197,19 @@ export default function DeliveryGallery({
             </button>
           )}
           {mode === "staff" && (
+            <button
+              type="button"
+              className={`ux-btn ${organising ? "ux-btn--primary" : "ux-btn--secondary"}`}
+              onClick={() => {
+                setOrganising((o) => !o);
+                setSelected(new Set());
+              }}
+              data-action="organise-albums"
+            >
+              {organising ? "Done organising" : "Organise albums"}
+            </button>
+          )}
+          {mode === "staff" && (
             <button type="button" className="ux-btn ux-btn--secondary" onClick={toggleUnlock} disabled={busy === "unlock"} data-action="toggle-unlock">
               {d.downloads_unlocked ? "Lock downloads" : "Allow downloads now"}
             </button>
@@ -188,20 +220,20 @@ export default function DeliveryGallery({
       {locked && (
         <div className="ux-gal-note" role="note">
           {lock.issued
-            ? <>These are watermarked previews. Downloads of the full-resolution files open once the balance of <b>{money(lock.balance, lock.currency)}</b> on this project is paid.</>
-            : <>These are watermarked previews. Downloads open once this project&apos;s invoice is paid.</>}
+            ? <>You can view every photo now. Downloads of the full-resolution files open once the balance of <b>{money(lock.balance, lock.currency)}</b> on this project is paid.</>
+            : <>You can view every photo now. Downloads open once this project&apos;s invoice is paid.</>}
         </div>
       )}
       {mode === "staff" && (
         <div className="ux-gal-note" role="note">
           Client view:{" "}
           {lock.cleared
-            ? <>invoices cleared, so the client sees clean previews and can download.</>
+            ? <>invoices cleared, so the client can download.</>
             : d.downloads_unlocked
-              ? <>downloads allowed early by staff (no watermark).</>
+              ? <>downloads allowed early by staff.</>
               : lock.issued
-                ? <>locked, {money(lock.balance, lock.currency)} still owed. Previews are watermarked.</>
-                : <>locked, no invoice issued on this project yet. Previews are watermarked.</>}
+                ? <>downloads locked, {money(lock.balance, lock.currency)} still owed.</>
+                : <>downloads locked, no invoice issued on this project yet.</>}
           {staffFavs > 0 && (
             <>
               {" "}· Client favourites: <b>{staffFavs}</b>{" "}
@@ -214,12 +246,14 @@ export default function DeliveryGallery({
         <div className="ux-gal-note" role="note">Shared with you to view. Photos in this gallery cannot be downloaded.</div>
       )}
 
-      {(sets.length > 0 || mode === "client") && (
-        <nav className="ux-gal-tabs" aria-label="Sets">
-          <button type="button" className={tab === "all" ? "is-on" : ""} onClick={() => setTab("all")}>All</button>
-          {sets.map(([name, n]) => (
-            <button type="button" key={name} className={tab === name ? "is-on" : ""} onClick={() => setTab(name)}>
-              {name} <span>{n}</span>
+      {(tabs.length > 0 || mode === "client") && (
+        <nav className="ux-gal-tabs" aria-label="Albums">
+          <button type="button" className={tab === "all" ? "is-on" : ""} onClick={() => setTab("all")}>
+            All <span>{media.length}</span>
+          </button>
+          {tabs.map((t) => (
+            <button type="button" key={t.key} className={tab === t.key ? "is-on" : ""} onClick={() => setTab(t.key)}>
+              {t.label} <span>{t.count}</span>
             </button>
           ))}
           {mode === "client" && (
@@ -230,12 +264,38 @@ export default function DeliveryGallery({
         </nav>
       )}
 
+      {mode === "staff" && organising && (
+        <AlbumOrganiser
+          delivery={d}
+          albums={albums}
+          selected={selected}
+          visible={shown}
+          onSelect={setSelected}
+          onDone={() => router.refresh()}
+        />
+      )}
+
       {shown.length === 0 ? (
         <p className="ux-muted" style={{ padding: "32px 0" }}>
           {tab === "favourites" ? "Tap the heart on a photo to add it to your favourites." : "Nothing here yet."}
         </p>
       ) : (
-        <JustifiedGrid files={shown} onOpen={(i) => setViewer(i)} onFavourite={mode === "client" ? toggleFavourite : undefined} staff={mode === "staff"} />
+        <JustifiedGrid
+          files={shown}
+          onOpen={(i) => {
+            if (!organising) return setViewer(i);
+            const id = shown[i].id;
+            setSelected((prev) => {
+              const next = new Set(prev);
+              if (next.has(id)) next.delete(id);
+              else next.add(id);
+              return next;
+            });
+          }}
+          selected={organising ? selected : undefined}
+          onFavourite={mode === "client" ? toggleFavourite : undefined}
+          staff={mode === "staff"}
+        />
       )}
 
       {mode !== "guest" && others.length > 0 && (
@@ -294,8 +354,8 @@ export default function DeliveryGallery({
         <Dialog onClose={() => setShare(null)} labelledBy="share-title">
           <h3 id="share-title">Share this gallery</h3>
           <p className="ux-muted" style={{ marginTop: 8 }}>
-            Anyone with this link can view the photos, without signing in. They cannot download them. The link stops
-            working when the gallery expires{d.expires_at ? ` (${fmtDate(d.expires_at)})` : ""}.
+            Send this link to family and friends. They can view the photos without signing in, but cannot download
+            them. The link stops working when the gallery expires{d.expires_at ? ` (${fmtDate(d.expires_at)})` : ""}.
           </p>
           <div className="ux-gal-share">
             <input className="ux-input" readOnly value={share.startsWith("http") ? share : `${location.origin}${share}`} onFocus={(e) => e.target.select()} />
@@ -314,6 +374,7 @@ export default function DeliveryGallery({
               Copy link
             </button>
           </div>
+          <ShareButtons url={share.startsWith("http") ? share : `${location.origin}${share}`} title={d.title} />
           <div className="ux-dialog-actions">
             <button type="button" className="ux-textbtn ux-textbtn--danger" onClick={() => openShare(true)} disabled={busy === "share"}>
               Stop this link and make a new one
@@ -348,11 +409,13 @@ function JustifiedGrid({
   onOpen,
   onFavourite,
   staff,
+  selected,
 }: {
   files: DeliveryFileView[];
   onOpen: (i: number) => void;
   onFavourite?: (f: DeliveryFileView) => void;
   staff: boolean;
+  selected?: Set<string>;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -377,11 +440,18 @@ function JustifiedGrid({
           {row.items.map((it) => {
             const f = files[index.get(it.id)!];
             return (
-              <div key={it.id} className="ux-jitem" style={{ width: it.width }}>
-                <button type="button" className="ux-jopen" onClick={() => onOpen(index.get(it.id)!)} aria-label={`Open ${fileName(f.relative_path)}`}>
+              <div key={it.id} className={`ux-jitem${selected?.has(f.id) ? " is-selected" : ""}`} style={{ width: it.width }}>
+                <button
+                  type="button"
+                  className={`ux-jopen${selected ? " is-picking" : ""}`}
+                  onClick={() => onOpen(index.get(it.id)!)}
+                  aria-label={selected ? `Select ${fileName(f.relative_path)}` : `Open ${fileName(f.relative_path)}`}
+                  aria-pressed={selected ? selected.has(f.id) : undefined}
+                >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={f.thumb_url!} alt="" loading="lazy" decoding="async" draggable={false} />
                   {f.kind === "video" && <span className="ux-jplay" aria-hidden="true">▶</span>}
+                  {selected && <span className="ux-jcheck" aria-hidden="true">{selected.has(f.id) ? "✓" : ""}</span>}
                 </button>
                 {onFavourite && (
                   <button
@@ -530,5 +600,162 @@ function Lightbox({
       </div>
     </div>
     </Dialog>
+  );
+}
+
+// ── Sharing: WhatsApp, email, or the phone's own share sheet ───────────────
+
+function ShareButtons({ url, title }: { url: string; title: string }) {
+  const text = `Photos from ${title}: ${url}`;
+  const [canNative, setCanNative] = useState(false);
+  useEffect(() => setCanNative(typeof navigator !== "undefined" && typeof navigator.share === "function"), []);
+  return (
+    <div className="ux-gal-sharevia">
+      <a className="ux-btn ux-btn--secondary" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer" data-action="share-whatsapp">
+        WhatsApp
+      </a>
+      <a
+        className="ux-btn ux-btn--secondary"
+        href={`mailto:?subject=${encodeURIComponent(`Photos: ${title}`)}&body=${encodeURIComponent(`Here are the photos from ${title}:\n\n${url}\n\nYou can view them in your browser; no sign-in needed.`)}`}
+        data-action="share-email"
+      >
+        Email
+      </a>
+      {canNative && (
+        <button type="button" className="ux-btn ux-btn--secondary" onClick={() => navigator.share({ title, text: `Photos from ${title}`, url }).catch(() => undefined)}>
+          More…
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ── Staff: organise albums ──────────────────────────────────────────────────
+
+function AlbumOrganiser({
+  delivery: d,
+  albums,
+  selected,
+  visible,
+  onSelect,
+  onDone,
+}: {
+  delivery: Delivery;
+  albums: { id: string; name: string }[];
+  selected: Set<string>;
+  visible: DeliveryFileView[];
+  onSelect: (s: Set<string>) => void;
+  onDone: () => void;
+}) {
+  const { toast, confirm: askConfirm } = useFeedback();
+  const [name, setName] = useState("");
+  const [target, setTarget] = useState<string>(albums[0]?.id ?? "");
+  const [busy, setBusy] = useState(false);
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
+  useEffect(() => {
+    if (!albums.some((a) => a.id === target)) setTarget(albums[0]?.id ?? "");
+  }, [albums, target]);
+
+  async function run(fn: () => Promise<{ error?: string }>, ok?: string) {
+    setBusy(true);
+    const res = await fn();
+    setBusy(false);
+    if (res.error) {
+      toast(res.error, "error");
+      return false;
+    }
+    if (ok) toast(ok);
+    onDone();
+    return true;
+  }
+
+  async function add(e: React.FormEvent) {
+    e.preventDefault();
+    const n = name.trim();
+    if (!n) return;
+    const res = await createAlbum(d.id, n);
+    if (res.error) return toast(res.error, "error");
+    setName("");
+    if (res.id) setTarget(res.id);
+    // New album with photos already picked: put them straight in.
+    if (res.id && selected.size) {
+      await moveFilesToAlbum(d.id, [...selected], res.id);
+      onSelect(new Set());
+    }
+    toast(`Album "${n}" created`);
+    onDone();
+  }
+
+  async function move() {
+    if (!selected.size) return toast("Click photos to select them first", "error");
+    const album = albums.find((a) => a.id === target);
+    const ok = await run(() => moveFilesToAlbum(d.id, [...selected], target || null), album ? `Moved to ${album.name}` : "Removed from album");
+    if (ok) onSelect(new Set());
+  }
+
+  return (
+    <section className="ux-org" aria-label="Organise albums">
+      <form className="ux-org-row" onSubmit={add}>
+        <input className="ux-input" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="New album, e.g. Ceremony" aria-label="New album name" />
+        <button type="submit" className="ux-btn ux-btn--secondary" disabled={!name.trim()}>Create album</button>
+      </form>
+
+      {albums.length > 0 && (
+        <ul className="ux-org-albums">
+          {albums.map((a, i) => (
+            <li key={a.id}>
+              <span>{a.name}</span>
+              <button type="button" className="ux-textbtn" disabled={busy || i === 0} onClick={() => run(() => moveAlbum(d.id, a.id, -1))} aria-label={`Move ${a.name} earlier`}>↑</button>
+              <button type="button" className="ux-textbtn" disabled={busy || i === albums.length - 1} onClick={() => run(() => moveAlbum(d.id, a.id, 1))} aria-label={`Move ${a.name} later`}>↓</button>
+              <button type="button" className="ux-textbtn" onClick={() => setRenaming({ id: a.id, name: a.name })}>Rename</button>
+              <button
+                type="button"
+                className="ux-textbtn ux-textbtn--danger"
+                onClick={async () => {
+                  const yes = await askConfirm({ title: `Delete the album "${a.name}"?`, body: "The photos stay in the gallery; only the album goes.", confirmLabel: "Delete album", destructive: true });
+                  if (yes) await run(() => deleteAlbum(d.id, a.id), "Album deleted");
+                }}
+              >
+                Delete
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="ux-org-row ux-org-move">
+        <span>
+          <b>{selected.size}</b> selected{" "}
+          <button type="button" className="ux-textbtn" onClick={() => onSelect(new Set(visible.map((f) => f.id)))}>Select all shown</button>{" "}
+          {selected.size > 0 && <button type="button" className="ux-textbtn" onClick={() => onSelect(new Set())}>Clear</button>}
+        </span>
+        <span className="ux-org-to">
+          <select className="ux-input" value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Album to move to">
+            {albums.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            <option value="">No album</option>
+          </select>
+          <button type="button" className="ux-btn ux-btn--primary" onClick={move} disabled={busy || selected.size === 0}>Move selected</button>
+        </span>
+      </div>
+      <p className="ux-muted" style={{ fontSize: 13 }}>Click photos to select them, then move them into an album. Clients see each album as a tab.</p>
+
+      {renaming && (
+        <Dialog onClose={() => setRenaming(null)} labelledBy="rn-title">
+          <h3 id="rn-title">Rename album</h3>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (await run(() => renameAlbum(d.id, renaming.id, renaming.name), "Album renamed")) setRenaming(null);
+            }}
+          >
+            <input className="ux-input" style={{ marginTop: 16, width: "100%" }} value={renaming.name} maxLength={80} onChange={(e) => setRenaming({ ...renaming, name: e.target.value })} aria-label="Album name" />
+            <div className="ux-dialog-actions">
+              <button type="button" className="ux-btn ux-btn--secondary" onClick={() => setRenaming(null)}>Cancel</button>
+              <button type="submit" className="ux-btn ux-btn--primary" disabled={busy || !renaming.name.trim()}>Save</button>
+            </div>
+          </form>
+        </Dialog>
+      )}
+    </section>
   );
 }

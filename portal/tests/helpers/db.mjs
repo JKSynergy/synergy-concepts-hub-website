@@ -71,6 +71,12 @@ export async function createDb({ upTo } = {}) {
       GRANT SELECT ON public.delivery_shares TO authenticated;
     `);
   }
+  if (!upTo || upTo >= "044_delivery_albums.sql") {
+    await db.exec(`
+      REVOKE ALL ON public.delivery_albums FROM PUBLIC, anon, authenticated;
+      GRANT SELECT ON public.delivery_albums TO authenticated;
+    `);
+  }
   return db;
 }
 

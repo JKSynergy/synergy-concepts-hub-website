@@ -4,13 +4,13 @@
 // decides what comes back (staff: everything; client: finished, published,
 // unexpired deliveries on their own project). The guest share page reads with
 // the service role after resolving its token. Image links are signed only for
-// rows that were returned, and the server alone decides whether a viewer gets
-// clean or watermarked previews.
+// rows that were returned. Originals are signed only by the download actions,
+// which the database allows once the project's invoices are cleared.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { createClient } from "@/lib/supabase/server";
 import { presignUrl, r2Config, type R2Config } from "@/lib/delivery/r2";
-import { deliveryPreviewKey, deliveryPreviewWmKey, deliveryThumbKey } from "@/lib/delivery/rules";
+import { deliveryPreviewKey, deliveryThumbKey } from "@/lib/delivery/rules";
 import { openInvoices } from "@/lib/finance/open-invoices";
 import type { Delivery, DeliveryFileView, DeliveryLock } from "@/lib/types";
 import { readShareToken, shareSecret, shareToken } from "@/lib/delivery/share-token";
@@ -20,7 +20,7 @@ const IMAGE_LINK_SECONDS = 60 * 60 * 3;
 const DELIVERY_COLS =
   "id, project_id, title, status, is_visible_to_client, downloads_unlocked, cover_file_id, file_count, total_bytes, created_at, ready_at, published_at, expires_at, purged_at";
 const FILE_COLS =
-  "id, delivery_id, project_id, relative_path, size_bytes, content_type, kind, thumb_key, preview_key, preview_wm_key, width, height, status";
+  "id, delivery_id, project_id, relative_path, size_bytes, content_type, kind, thumb_key, preview_key, width, height, status, album_id";
 
 type FileRow = {
   id: string;
@@ -32,10 +32,10 @@ type FileRow = {
   kind: DeliveryFileView["kind"];
   thumb_key: string | null;
   preview_key: string | null;
-  preview_wm_key: string | null;
   width: number | null;
   height: number | null;
   status: DeliveryFileView["status"];
+  album_id: string | null;
 };
 
 /** What the project still owes, from its issued invoices and settled payments. */
@@ -60,15 +60,14 @@ export async function projectLock(supabase: Supa, projectId: string): Promise<Om
   };
 }
 
-function signFile(cfg: R2Config | null, f: FileRow, clean: boolean): DeliveryFileView {
+function signFile(cfg: R2Config | null, f: FileRow): DeliveryFileView {
   const ok = (key: string | null, expected: string) => !!cfg && !!key && key === expected;
   const thumbOk = ok(f.thumb_key, deliveryThumbKey(f.project_id, f.delivery_id, f.id));
   const previewOk = ok(f.preview_key, deliveryPreviewKey(f.project_id, f.delivery_id, f.id));
-  const wmOk = ok(f.preview_wm_key, deliveryPreviewWmKey(f.project_id, f.delivery_id, f.id));
   const sign = (key: string) => presignUrl(cfg!, "GET", key, { expiresIn: IMAGE_LINK_SECONDS });
   const thumb_url = thumbOk ? sign(f.thumb_key!) : null;
-  // Locked viewers only ever get the watermarked preview (or the small thumb).
-  const preview_url = clean ? (previewOk ? sign(f.preview_key!) : thumb_url) : wmOk ? sign(f.preview_wm_key!) : thumb_url;
+  // Previews are web-size; originals are never signed here (downloads are separate and locked until paid).
+  const preview_url = previewOk ? sign(f.preview_key!) : thumb_url;
   return {
     id: f.id,
     delivery_id: f.delivery_id,
@@ -79,6 +78,7 @@ function signFile(cfg: R2Config | null, f: FileRow, clean: boolean): DeliveryFil
     status: f.status,
     width: f.width,
     height: f.height,
+    album_id: f.album_id,
     thumb_url,
     preview_url,
   };
@@ -99,6 +99,11 @@ async function allFiles(supabase: Supa, filter: { deliveryIds: string[]; readyOn
 
 function coverOf(files: FileRow[], coverId: string | null): FileRow | undefined {
   return (coverId && files.find((f) => f.id === coverId && f.thumb_key)) || files.find((f) => f.kind === "image" && f.thumb_key);
+}
+
+async function albumsOf(supabase: Supa, deliveryId: string) {
+  const { data } = await supabase.from("delivery_albums").select("id, name").eq("delivery_id", deliveryId).order("position").order("created_at");
+  return (data ?? []) as { id: string; name: string }[];
 }
 
 /** Deliveries on a project page: cover, counts and lock state, no full file lists. */
@@ -136,7 +141,7 @@ export async function loadProjectDeliveries(
       pending_count: mine.length - ready.length,
       pending_bytes: mine.filter((f) => f.status !== "ready").reduce((a, f) => a + Number(f.size_bytes), 0),
       all_bytes: mine.reduce((a, f) => a + Number(f.size_bytes), 0),
-      cover_url: cover ? signFile(cfg, cover, true).thumb_url : null,
+      cover_url: cover ? signFile(cfg, cover).thumb_url : null,
       favourites: favCounts.get(r.id) ?? 0,
       lock: { ...lock, unlocked: r.downloads_unlocked, canDownload: viewer.isStaff || unlocked },
       files: [],
@@ -163,7 +168,6 @@ export async function loadDeliveryGallery(
     const { data } = await supabase.rpc("delivery_downloads_allowed", { p_delivery_id: deliveryId });
     canDownload = data === true;
   }
-  const clean = viewer.isStaff || canDownload;
   const files = await allFiles(supabase, { deliveryIds: [deliveryId], readyOnly: true });
 
   const { data: favs } = await supabase.from("delivery_favourites").select("file_id, user_id").eq("delivery_id", deliveryId);
@@ -172,7 +176,7 @@ export async function loadDeliveryGallery(
   for (const f of favs ?? []) counts.set(f.file_id, (counts.get(f.file_id) ?? 0) + 1);
 
   const views = files.map((f) => ({
-    ...signFile(cfg, f, clean),
+    ...signFile(cfg, f),
     favourite: mine.has(f.id),
     fav_count: viewer.isStaff ? counts.get(f.id) ?? 0 : undefined,
   }));
@@ -189,10 +193,11 @@ export async function loadDeliveryGallery(
     pending_count: 0,
     pending_bytes: 0,
     all_bytes: Number(r.total_bytes),
-    cover_url: cover ? signFile(cfg, cover, clean).preview_url : null,
+    cover_url: cover ? signFile(cfg, cover).preview_url : null,
     favourites: (favs ?? []).length,
     lock: { ...lock, unlocked: r.downloads_unlocked, canDownload },
     share_path: shareUrl,
+    albums: await albumsOf(supabase, deliveryId),
     files: views,
   } as Delivery;
 }
@@ -211,8 +216,6 @@ export async function loadSharedGallery(
   const { data: r } = await admin.from("deliveries").select(DELIVERY_COLS).eq("id", share.delivery_id).maybeSingle();
   if (!r || r.status !== "ready" || !r.is_visible_to_client || !r.expires_at || new Date(r.expires_at) <= new Date()) return null;
   const { data: project } = await admin.from("projects").select("title, start_date").eq("id", r.project_id).maybeSingle();
-  const { data: unlocked } = await admin.rpc("delivery_unlocked_for_display", { p_delivery_id: r.id });
-  const clean = unlocked === true;
   const files = await allFiles(admin, { deliveryIds: [r.id], readyOnly: true });
   // Guests see photos and video posters only; documents and archives stay in the portal.
   const visible = files.filter((f) => f.kind === "image" || f.kind === "video");
@@ -227,10 +230,11 @@ export async function loadSharedGallery(
       pending_count: 0,
       pending_bytes: 0,
       all_bytes: Number(r.total_bytes),
-      cover_url: cover ? signFile(cfg, cover, clean).preview_url : null,
+      cover_url: cover ? signFile(cfg, cover).preview_url : null,
       favourites: 0,
-      lock: { issued: true, cleared: clean, balance: 0, currency: "UGX", payInvoiceId: null, unlocked: false, canDownload: false },
-      files: visible.map((f) => signFile(cfg, f, clean)),
+      lock: { issued: true, cleared: false, balance: 0, currency: "UGX", payInvoiceId: null, unlocked: false, canDownload: false },
+      albums: await albumsOf(admin, r.id),
+      files: visible.map((f) => signFile(cfg, f)),
     } as Delivery,
   };
 }

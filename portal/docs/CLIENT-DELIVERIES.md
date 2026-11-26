@@ -1,7 +1,8 @@
 # Client deliveries (photo and video folders in Cloudflare R2)
 
-Status: built and tested locally, **not deployed**. Nothing here is live until
-the founder approves the steps in "Going live".
+Status: live since 26 Nov 2026 (portal.synergyconceptshub.com, Worker
+`sch-delivery-zip.synergycapturefilms.workers.dev`). First test delivery passed:
+upload, photo grid, single download and Download all.
 
 ## What it does
 
@@ -18,6 +19,28 @@ the founder approves the steps in "Going live".
   for one zip of everything (zips of 900 files per part for very large jobs).
 - Admins can delete a delivery; its files are removed from R2 straight away.
 
+## Galleries and the payment lock (migration 043)
+
+- Each delivery opens as a **gallery page**: cover photo, title and event date,
+  sets taken from the subfolders (Ceremony, Reception, …), a justified grid that
+  keeps every photo's shape, and a full-screen viewer (arrows, swipe, slideshow).
+  Clients heart photos; staff see the count and can copy the file names.
+- **Downloads are locked until the project is paid.** Originals and "Download
+  all" open only when the project has at least one issued invoice and every
+  issued invoice on that project is paid in full. Invoices on other projects do
+  not count. Staff can **Allow downloads now** for one delivery (audited).
+- **Watermark only while locked.** The uploader's browser makes a 640 px
+  thumbnail, a clean 2048 px preview and a watermarked 2048 px preview of each
+  photo. Locked viewers are only ever given the watermarked preview; once the
+  invoice is cleared the same gallery shows clean previews.
+- Videos get a poster frame; they play only once downloads are open.
+- **Share links** (`/g/<token>`, signed with `DELIVERY_ZIP_SECRET`; changing
+  that secret stops every existing share link): the client (or staff) creates a view-only
+  link for family and guests. No sign-in, never downloadable, watermarked until
+  paid, stops working when the delivery expires or the link is reset.
+- Deliveries uploaded before migration 043 have no previews: they show
+  thumbnails only. Upload again to get full previews.
+
 ## How it is built
 
 | Piece | File |
@@ -31,7 +54,8 @@ the founder approves the steps in "Going live".
 | UI (admin and client project pages) | `components/deliveries-section.tsx`, styles at the end of `app/ux.css` |
 | Daily cleanup (Vercel Cron, 01:30 UTC) | `app/api/internal/deliveries/cleanup/route.ts`, `vercel.json` |
 | "Download all" Worker (streams a zip from R2) | `../workers/delivery-zip/` |
-| Tests | `tests/client-deliveries.test.mjs` |
+| Gallery page, viewer, share page | `components/delivery-gallery.tsx`, `app/{client,admin}/projects/[id]/gallery/[deliveryId]`, `app/g/[token]` |
+| Tests | `tests/client-deliveries.test.mjs`, `tests/delivery-galleries.test.mjs` |
 
 Security, in short:
 
@@ -80,7 +104,12 @@ Security, in short:
    CRON_SECRET=<already set for the monitoring job; reused here>
    ```
 6. **Worker.** In `workers/delivery-zip`: `npm install`, `npx wrangler login`,
-   `npx wrangler secret put DELIVERY_ZIP_SECRET`, `npx wrangler deploy`.
+   `npx wrangler deploy`, then set the secret by piping it (pasting into the
+   hidden prompt can drop characters on Windows):
+   `$s = Read-Host "Secret"; $s | npx wrangler secret put DELIVERY_ZIP_SECRET`.
+   Check `https://<worker>/health`: `secret_length` must equal the portal's
+   value, and `secret_fingerprint` must equal the first 8 hex characters of
+   SHA-256 of the portal's `DELIVERY_ZIP_SECRET`.
    Needs the **Workers Paid** plan: a free Worker may read only 50 files per
    request, which is too few for a wedding.
 7. **Deploy the portal**, then test with a small folder on a test project

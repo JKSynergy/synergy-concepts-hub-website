@@ -7,7 +7,6 @@ import {
   deleteDelivery,
   extendDelivery,
   finishDelivery,
-  getDeliveryFileLink,
   getDeliveryZipLink,
   prepareDeliveryFile,
   resumeDelivery,
@@ -24,10 +23,10 @@ import {
   type FileState,
   type PickedFile,
 } from "@/lib/delivery/uploader";
-import type { Delivery, DeliveryFileView } from "@/lib/types";
+import type { Delivery } from "@/lib/types";
 import { Dialog } from "@/components/ux/dialog";
 import { useFeedback } from "@/components/ux/feedback";
-import { EmptyState, Section, StatusMark, type Tone } from "@/components/ux/primitives";
+import { EmptyState, Section, StatusMark, money, type Tone } from "@/components/ux/primitives";
 
 const fmtDate = (d: string) =>
   new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
@@ -76,17 +75,19 @@ export default function DeliveriesSection({
       )}
       {visible.length === 0 ? (
         <EmptyState title="No deliveries yet">
-          Drag in a whole folder of finished photos or videos. The client downloads them from this page.
+          Drag in a whole folder of finished photos or videos. The client views them as a gallery and downloads once the project is paid.
         </EmptyState>
       ) : (
         visible.map((d) => (
-          <DeliveryBlock
+          <DeliveryRow
             key={d.id}
             projectId={projectId}
             delivery={d}
             isStaff={isStaff}
             canManage={canManage}
             isAdmin={isAdmin}
+            galleryHref={`/${isStaff ? "admin" : "client"}/projects/${projectId}/gallery/${d.id}`}
+            payHref={d.lock.payInvoiceId ? `/client/invoices/${d.lock.payInvoiceId}` : null}
             onResume={() => setUploadFor({ resumeId: d.id })}
           />
         ))
@@ -98,14 +99,16 @@ export default function DeliveriesSection({
   );
 }
 
-// ── One delivery ────────────────────────────────────────────────────────────
+// ── One delivery (a row with its cover; the gallery has its own page) ─────
 
-function DeliveryBlock({
+function DeliveryRow({
   projectId,
   delivery: d,
   isStaff,
   canManage,
   isAdmin,
+  galleryHref,
+  payHref,
   onResume,
 }: {
   projectId: string;
@@ -113,20 +116,18 @@ function DeliveryBlock({
   isStaff: boolean;
   canManage: boolean;
   isAdmin: boolean;
+  galleryHref: string;
+  payHref: string | null;
   onResume: () => void;
 }) {
   const router = useRouter();
   const { toast, confirm: askConfirm } = useFeedback();
   const [busy, setBusy] = useState<string | null>(null);
-  const [showAll, setShowAll] = useState(false);
-  const [viewer, setViewer] = useState<number | null>(null);
   const [zipParts, setZipParts] = useState<string[] | null>(null);
-
-  const ready = d.files.filter((f) => f.status === "ready");
-  const images = ready.filter((f) => f.thumb_url);
-  const others = ready.filter((f) => !f.thumb_url);
-  const shownImages = showAll ? images : images.slice(0, 24);
   const status = statusOf(d);
+  const openable = d.status === "ready" || (isStaff && d.status === "uploading" && d.uploaded_count > 0);
+  const count = d.status === "ready" ? d.file_count : d.uploaded_count + d.pending_count;
+  const bytes = d.status === "ready" ? d.total_bytes : d.all_bytes;
 
   async function run(key: string, fn: () => Promise<{ error?: string }>, ok: string) {
     setBusy(key);
@@ -144,8 +145,8 @@ function DeliveryBlock({
     const yes = await askConfirm({
       title: publish ? "Publish this delivery?" : "Hide this delivery from the client?",
       body: publish
-        ? `The client can download ${d.file_count} file(s) for 30 days${d.expires_at && new Date(d.expires_at) > new Date() ? ` (until ${fmtDate(d.expires_at)})` : ""}. After that the files are removed from storage.`
-        : "The client will no longer see these files. Links already opened stop working within 10 minutes.",
+        ? `The client can view ${d.file_count} file(s) for 30 days${d.expires_at && new Date(d.expires_at) > new Date() ? ` (until ${fmtDate(d.expires_at)})` : ""}. Downloads open once the project's invoices are paid. After 30 days the files are removed from storage.`
+        : "The client and anyone with a share link will no longer see these files.",
       confirmLabel: publish ? "Publish" : "Hide from client",
       destructive: !publish,
     });
@@ -155,7 +156,7 @@ function DeliveryBlock({
   async function remove() {
     const yes = await askConfirm({
       title: "Delete this delivery?",
-      body: `${d.file_count || d.files.length} file(s) (${formatBytes(d.total_bytes || d.files.reduce((a, f) => a + f.size_bytes, 0))}) will be removed from storage. This cannot be undone.`,
+      body: `${count} file(s) (${formatBytes(bytes)}) will be removed from storage. This cannot be undone.`,
       confirmLabel: "Delete",
       destructive: true,
     });
@@ -171,38 +172,53 @@ function DeliveryBlock({
     else setZipParts(res.urls);
   }
 
-  async function downloadOne(f: DeliveryFileView) {
-    setBusy(f.id);
-    const res = await getDeliveryFileLink(f.id);
-    setBusy(null);
-    if (res.error) toast(res.error, "error");
-    else if (res.url) window.location.assign(res.url);
-  }
+  const cover = d.cover_url ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={d.cover_url} alt="" loading="lazy" />
+  ) : (
+    <span className="ux-drow-nocover" aria-hidden="true" />
+  );
 
   return (
-    <article className="ux-delivery" aria-labelledby={`dl-${d.id}`}>
-      <div className="ux-delivery-head">
-        <div>
-          <h3 id={`dl-${d.id}`}>{d.title}</h3>
-          <p className="ux-muted">
-            {(d.status === "ready" ? d.file_count : d.files.length).toLocaleString()} files ·{" "}
-            {formatBytes(d.status === "ready" ? d.total_bytes : d.files.reduce((a, f) => a + f.size_bytes, 0))}
-            {!isStaff && d.expires_at && <> · Available until {fmtDate(d.expires_at)}</>}
+    <article className="ux-drow" aria-labelledby={`dl-${d.id}`}>
+      {openable ? (
+        <a className="ux-drow-cover" href={galleryHref} tabIndex={-1} aria-hidden="true">{cover}</a>
+      ) : (
+        <span className="ux-drow-cover">{cover}</span>
+      )}
+      <div className="ux-drow-body">
+        <h3 id={`dl-${d.id}`}>
+          {openable ? <a href={galleryHref}>{d.title}</a> : d.title}
+        </h3>
+        <p className="ux-muted">
+          {count.toLocaleString()} files · {formatBytes(bytes)}
+          {!isStaff && d.expires_at && <> · Available until {fmtDate(d.expires_at)}</>}
+        </p>
+        {isStaff ? (
+          <p className="ux-drow-status">
+            <StatusMark tone={status.tone}>{status.label}</StatusMark>
+            {d.status === "uploading" && <span className="ux-muted"> · {d.uploaded_count} of {count} uploaded</span>}
+            {d.status === "ready" && (
+              <span className="ux-muted">
+                {" "}· Downloads {d.lock.cleared ? "open (invoices cleared)" : d.downloads_unlocked ? "allowed early" : "locked until paid"}
+                {d.favourites > 0 && <> · {d.favourites} client favourite{d.favourites === 1 ? "" : "s"}</>}
+              </span>
+            )}
           </p>
-          {isStaff && (
-            <p style={{ marginTop: 4 }}>
-              <StatusMark tone={status.tone}>{status.label}</StatusMark>
-              {d.status === "uploading" && (
-                <span className="ux-muted"> · {ready.length} of {d.files.length} uploaded</span>
-              )}
-            </p>
-          )}
-        </div>
-        <div className="ux-rowactions">
-          {d.status === "ready" && (
+        ) : (
+          !d.lock.canDownload && (
+            <p className="ux-drow-status ux-muted">Previews only. Downloads open once the project balance is paid.</p>
+          )
+        )}
+        <div className="ux-rowactions" style={{ marginTop: 12 }}>
+          {openable && <a className="ux-btn ux-btn--secondary" href={galleryHref} data-action="open-gallery">Open gallery</a>}
+          {d.status === "ready" && d.lock.canDownload && (
             <button type="button" className="ux-btn ux-btn--primary" onClick={downloadAll} disabled={busy === "zip"} data-action="download-all">
               {busy === "zip" ? "Preparing…" : "Download all"}
             </button>
+          )}
+          {!isStaff && !d.lock.canDownload && payHref && (
+            <a className="ux-btn ux-btn--primary" href={payHref}>Pay {money(d.lock.balance, d.lock.currency)} to download</a>
           )}
           {isStaff && canManage && d.status === "uploading" && (
             <button type="button" className="ux-textbtn" onClick={onResume}>Continue upload</button>
@@ -219,12 +235,7 @@ function DeliveryBlock({
                 {busy === "publish" ? "Saving…" : d.is_visible_to_client ? "Unpublish" : "Publish"}
               </button>
               {d.is_visible_to_client && (
-                <button
-                  type="button"
-                  className="ux-textbtn"
-                  disabled={busy !== null}
-                  onClick={() => run("extend", () => extendDelivery(projectId, d.id, 30), "Extended by 30 days")}
-                >
+                <button type="button" className="ux-textbtn" disabled={busy !== null} onClick={() => run("extend", () => extendDelivery(projectId, d.id, 30), "Extended by 30 days")}>
                   {busy === "extend" ? "Saving…" : "Extend 30 days"}
                 </button>
               )}
@@ -238,69 +249,13 @@ function DeliveryBlock({
         </div>
       </div>
 
-      {d.status !== "expired" && images.length > 0 && (
-        <>
-          <ul className="ux-dgrid" aria-label="Photos">
-            {shownImages.map((f, i) => (
-              <li key={f.id}>
-                <button type="button" onClick={() => setViewer(i)} title={f.relative_path}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={f.thumb_url!} alt={f.relative_path.split("/").pop()} loading="lazy" decoding="async" />
-                </button>
-              </li>
-            ))}
-          </ul>
-          {images.length > shownImages.length && (
-            <button type="button" className="ux-textbtn" style={{ marginTop: 12 }} onClick={() => setShowAll(true)}>
-              Show all {images.length} photos
-            </button>
-          )}
-        </>
-      )}
-
-      {d.status !== "expired" && others.length > 0 && (
-        <div className="ux-tablewrap" style={{ marginTop: 16 }}>
-          <table className="ux-table ux-table--stack">
-            <thead>
-              <tr>
-                <th>File</th>
-                <th>Size</th>
-                <th aria-label="Actions" />
-              </tr>
-            </thead>
-            <tbody>
-              {others.slice(0, showAll ? undefined : 50).map((f) => (
-                <tr key={f.id}>
-                  <td><span className="ux-cell-main">{f.relative_path}</span></td>
-                  <td data-label="Size" className="ux-muted">{formatBytes(f.size_bytes)}</td>
-                  <td>
-                    <button type="button" className="ux-textbtn" onClick={() => downloadOne(f)} disabled={busy === f.id}>
-                      {busy === f.id ? "Preparing…" : "Download"}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {!showAll && others.length > 50 && (
-            <button type="button" className="ux-textbtn" style={{ marginTop: 12 }} onClick={() => setShowAll(true)}>
-              Show all {others.length} files
-            </button>
-          )}
-        </div>
-      )}
-
       {zipParts && (
         <Dialog onClose={() => setZipParts(null)} labelledBy={`zp-${d.id}`}>
           <h3 id={`zp-${d.id}`}>Download all, in {zipParts.length} parts</h3>
-          <p className="ux-muted" style={{ marginTop: 8 }}>
-            This delivery is large, so it comes as {zipParts.length} zip files. Download each one; together they hold every file.
-          </p>
+          <p className="ux-muted" style={{ marginTop: 8 }}>This delivery is large, so it comes as {zipParts.length} zip files. Download each one.</p>
           <ul style={{ marginTop: 16, display: "grid", gap: 10 }}>
             {zipParts.map((u, i) => (
-              <li key={u}>
-                <a className="ux-btn ux-btn--secondary" href={u}>Part {i + 1} of {zipParts.length}</a>
-              </li>
+              <li key={u}><a className="ux-btn ux-btn--secondary" href={u}>Part {i + 1} of {zipParts.length}</a></li>
             ))}
           </ul>
           <div className="ux-dialog-actions">
@@ -308,69 +263,7 @@ function DeliveryBlock({
           </div>
         </Dialog>
       )}
-
-      {viewer !== null && (
-        <Viewer files={images} index={viewer} onIndex={setViewer} onClose={() => setViewer(null)} onDownload={downloadOne} />
-      )}
     </article>
-  );
-}
-
-// ── Full-size photo viewer ──────────────────────────────────────────────────
-
-function Viewer({
-  files,
-  index,
-  onIndex,
-  onClose,
-  onDownload,
-}: {
-  files: DeliveryFileView[];
-  index: number;
-  onIndex: (i: number) => void;
-  onClose: () => void;
-  onDownload: (f: DeliveryFileView) => void;
-}) {
-  const f = files[index];
-  const [full, setFull] = useState<{ id: string; url: string } | null>(null);
-
-  useEffect(() => {
-    let live = true;
-    getDeliveryFileLink(f.id, { inline: true }).then((r) => {
-      if (live && r.url) setFull({ id: f.id, url: r.url });
-    });
-    return () => {
-      live = false;
-    };
-  }, [f.id]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "ArrowRight" && index < files.length - 1) onIndex(index + 1);
-      if (e.key === "ArrowLeft" && index > 0) onIndex(index - 1);
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [index, files.length, onIndex]);
-
-  const src = full?.id === f.id ? full.url : f.thumb_url!;
-  return (
-    <Dialog onClose={onClose} labelledBy="viewer-title" maxWidth={1200}>
-      <div className="ux-viewer">
-        <div className="ux-viewer-bar">
-          <h3 id="viewer-title">{f.relative_path.split("/").pop()}</h3>
-          <span className="ux-muted">{index + 1} of {files.length}</span>
-        </div>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={src} alt={f.relative_path} />
-        <div className="ux-dialog-actions">
-          <button type="button" className="ux-btn ux-btn--secondary" disabled={index === 0} onClick={() => onIndex(index - 1)}>Previous</button>
-          <button type="button" className="ux-btn ux-btn--secondary" disabled={index === files.length - 1} onClick={() => onIndex(index + 1)}>Next</button>
-          <button type="button" className="ux-btn ux-btn--primary" onClick={() => onDownload(f)}>Download</button>
-          <button type="button" className="ux-btn ux-btn--secondary" onClick={onClose}>Close</button>
-        </div>
-      </div>
-    </Dialog>
   );
 }
 
@@ -472,7 +365,7 @@ function UploadDialog({ projectId, resumeId, onClose }: { projectId: string; res
       items,
       {
         prepare: (fileId) => prepareDeliveryFile(id, fileId).then((r) => (r.error ? { error: r.error } : { prepared: r.prepared })),
-        complete: (fileId, thumbnail, crc32) => completeDeliveryFile(id, fileId, { thumbnail, crc32 }),
+        complete: (fileId, info) => completeDeliveryFile(id, fileId, info),
         onFile: (fileId, state, err) => setStates((s) => ({ ...s, [fileId]: { state, error: err } })),
         onBytes: (n) => setUploaded(base + n),
         onRetry: () => setRetries((r) => r + 1),
@@ -638,8 +531,14 @@ function UploadDialog({ projectId, resumeId, onClose }: { projectId: string; res
                 ? "Finishing…"
                 : `${pct}% · ${formatBytes(uploaded)} of ${formatBytes(totalBytes)} · ${doneCount} of ${startedRef.current.length || fileCount} files`}
           </p>
-          {phase === "uploading" && retries > 0 && (
+          {phase === "uploading" && retries > 0 && uploaded > 0 && (
             <p className="ux-muted">The connection dropped {retries} time(s); the upload is retrying on its own.</p>
+          )}
+          {phase === "uploading" && retries >= 6 && uploaded === 0 && (
+            <div className="ux-notice ux-notice--error" style={{ marginTop: 8 }}>
+              Nothing has uploaded yet. Either this computer is offline, or the storage is refusing uploads from this
+              address (check the bucket&apos;s CORS policy allows PUT from this portal). Pause and try again once fixed.
+            </div>
           )}
           {phase === "uploading" && (
             <p className="ux-muted">Keep this window open. Closing it pauses the upload; you can continue later.</p>

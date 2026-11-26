@@ -67,27 +67,147 @@ export function topFolderName(files: PickedFile[]): string {
   return files.every((f) => f.relativePath.startsWith(`${top}/`)) ? top : "";
 }
 
-// ── Thumbnails ──────────────────────────────────────────────────────────────
+// ── Thumbnails, previews and watermarks ────────────────────────────────────
+// Made in the uploader's browser so the server never processes images:
+//   thumb      640 px, for the grid
+//   preview    2048 px, clean (shown once the project's invoices are cleared)
+//   previewWm  2048 px, watermarked (shown until then)
+// Videos get a poster frame as their thumb.
 
 const THUMB_EDGE = 640;
+const PREVIEW_EDGE = 2048;
+const WATERMARK_LOGO = "/images/sch-logo-512.png";
+const WATERMARK_TEXT = "SYNERGY CAPTURE FILMS  \u00b7  PROOF";
 
-export async function makeThumbnail(file: File): Promise<Blob | null> {
+export type Derivatives = {
+  width: number | null;
+  height: number | null;
+  thumb: Blob | null;
+  preview: Blob | null;
+  previewWm: Blob | null;
+};
+
+let logoPromise: Promise<HTMLImageElement | null> | null = null;
+function watermarkLogo(): Promise<HTMLImageElement | null> {
+  logoPromise ??= new Promise((ok) => {
+    const img = new Image();
+    img.onload = () => ok(img);
+    img.onerror = () => ok(null);
+    img.src = WATERMARK_LOGO;
+  });
+  return logoPromise;
+}
+
+function scaled(src: CanvasImageSource, sw: number, sh: number, edge: number): HTMLCanvasElement {
+  const scale = Math.min(1, edge / Math.max(sw, sh));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(sw * scale));
+  canvas.height = Math.max(1, Math.round(sh * scale));
+  const ctx = canvas.getContext("2d")!;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(src, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+const jpeg = (canvas: HTMLCanvasElement, q: number) => new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/jpeg", q));
+
+/** Diagonal repeated text plus the SCH mark in the centre. Hard to crop out, light on the eye. */
+export function drawWatermark(ctx: CanvasRenderingContext2D, w: number, h: number, logo: HTMLImageElement | null) {
+  const unit = Math.max(w, h);
+  ctx.save();
+  ctx.translate(w / 2, h / 2);
+  ctx.rotate(-Math.PI / 7);
+  const size = Math.round(unit * 0.022);
+  ctx.font = `600 ${size}px Inter, Arial, sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const stepX = ctx.measureText(WATERMARK_TEXT).width + size * 4;
+  const stepY = size * 6;
+  for (let y = -unit; y <= unit; y += stepY) {
+    const offset = (Math.round(y / stepY) % 2) * (stepX / 2);
+    for (let x = -unit * 1.2; x <= unit * 1.2; x += stepX) {
+      ctx.lineWidth = Math.max(1, size / 14);
+      ctx.strokeStyle = "rgba(0,0,0,0.16)";
+      ctx.strokeText(WATERMARK_TEXT, x + offset, y);
+      ctx.fillStyle = "rgba(255,255,255,0.30)";
+      ctx.fillText(WATERMARK_TEXT, x + offset, y);
+    }
+  }
+  ctx.restore();
+  if (logo) {
+    const lw = Math.round(Math.min(w, h) * 0.26);
+    ctx.save();
+    ctx.globalAlpha = 0.42;
+    ctx.drawImage(logo, (w - lw) / 2, (h - lw) / 2, lw, lw);
+    ctx.restore();
+  }
+}
+
+async function imageDerivatives(file: File): Promise<Derivatives> {
+  const bmp = await createImageBitmap(file);
   try {
-    const bmp = await createImageBitmap(file);
-    const scale = Math.min(1, THUMB_EDGE / Math.max(bmp.width, bmp.height));
-    const w = Math.max(1, Math.round(bmp.width * scale));
-    const h = Math.max(1, Math.round(bmp.height * scale));
-    const canvas = document.createElement("canvas");
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return null;
-    ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(bmp, 0, 0, w, h);
+    const thumb = await jpeg(scaled(bmp, bmp.width, bmp.height, THUMB_EDGE), 0.82);
+    const big = scaled(bmp, bmp.width, bmp.height, PREVIEW_EDGE);
+    const preview = await jpeg(big, 0.86);
+    const ctx = big.getContext("2d")!;
+    drawWatermark(ctx, big.width, big.height, await watermarkLogo());
+    const previewWm = await jpeg(big, 0.84);
+    return { width: bmp.width, height: bmp.height, thumb, preview, previewWm };
+  } finally {
     bmp.close();
-    return await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/jpeg", 0.82));
+  }
+}
+
+async function videoPoster(file: File): Promise<Derivatives> {
+  const url = URL.createObjectURL(file);
+  const video = document.createElement("video");
+  video.muted = true;
+  video.preload = "auto";
+  video.playsInline = true;
+  try {
+    await new Promise<void>((ok, fail) => {
+      const t = setTimeout(() => fail(new Error("timeout")), 10000);
+      video.onloadeddata = () => { clearTimeout(t); ok(); };
+      video.onerror = () => { clearTimeout(t); fail(new Error("decode")); };
+      video.src = url;
+    });
+    await new Promise<void>((ok) => {
+      const t = setTimeout(ok, 4000);
+      video.onseeked = () => { clearTimeout(t); ok(); };
+      video.currentTime = Math.min(2, (video.duration || 4) / 4);
+    });
+    const thumb = await jpeg(scaled(video, video.videoWidth, video.videoHeight, THUMB_EDGE), 0.82);
+    return { width: video.videoWidth || null, height: video.videoHeight || null, thumb, preview: null, previewWm: null };
+  } finally {
+    video.removeAttribute("src");
+    video.load();
+    URL.revokeObjectURL(url);
+  }
+}
+
+const NONE: Derivatives = { width: null, height: null, thumb: null, preview: null, previewWm: null };
+
+export async function makeDerivatives(file: File, kind: "image" | "video" | "other"): Promise<Derivatives> {
+  try {
+    if (kind === "image") return await imageDerivatives(file);
+    if (kind === "video") return await videoPoster(file);
   } catch {
-    return null; // an unreadable image still uploads, just without a preview
+    /* an unreadable file still uploads, just without previews */
+  }
+  return NONE;
+}
+
+// Only a couple of big images are decoded at once, to keep memory steady.
+let decoding = 0;
+const decodeQueue: (() => void)[] = [];
+async function withDecodeSlot<T>(fn: () => Promise<T>): Promise<T> {
+  if (decoding >= 2) await new Promise<void>((ok) => decodeQueue.push(ok));
+  decoding++;
+  try {
+    return await fn();
+  } finally {
+    decoding--;
+    decodeQueue.shift()?.();
   }
 }
 
@@ -158,11 +278,20 @@ function limiter(max: number) {
 
 // ── The upload run ──────────────────────────────────────────────────────────
 
+export type CompleteInfo = {
+  crc32: number;
+  thumbnail: boolean;
+  preview: boolean;
+  previewWm: boolean;
+  width: number | null;
+  height: number | null;
+};
+
 export type FileState = "waiting" | "uploading" | "done" | "failed";
 
 export type UploadCallbacks = {
   prepare: (fileId: string) => Promise<{ prepared?: PreparedFile; error?: string }>;
-  complete: (fileId: string, thumbnail: boolean, crc32: number) => Promise<{ error?: string }>;
+  complete: (fileId: string, info: CompleteInfo) => Promise<{ error?: string }>;
   onFile: (fileId: string, state: FileState, error?: string) => void;
   onBytes: (uploadedBytes: number) => void;
   onRetry?: () => void;
@@ -194,7 +323,6 @@ export async function uploadFiles(
     const crcPromise = crc32OfBlob(file, signal);
     crcPromise.catch(() => undefined);
     let prepared: PreparedFile | undefined;
-    let thumbSent = false;
 
     for (let round = 0; round < 3; round++) {
       const prep = await cb.prepare(started.id);
@@ -248,20 +376,29 @@ export async function uploadFiles(
       }
     }
 
-    if (started.thumbnail && prepared?.thumbUrl) {
-      const thumb = await makeThumbnail(file);
-      if (thumb) {
-        const url = prepared.thumbUrl;
+    const sent = { thumbnail: false, preview: false, previewWm: false };
+    let dims: { width: number | null; height: number | null } = { width: null, height: null };
+    if (prepared && (prepared.thumbUrl || prepared.previewUrl || prepared.previewWmUrl)) {
+      const kind = started.contentType.startsWith("image/") ? "image" : started.contentType.startsWith("video/") ? "video" : "other";
+      const d = await withDecodeSlot(() => makeDerivatives(file, kind));
+      dims = { width: d.width, height: d.height };
+      const jobs: [keyof typeof sent, Blob | null, string | null][] = [
+        ["thumbnail", d.thumb, prepared.thumbUrl],
+        ["preview", d.preview, prepared.previewUrl],
+        ["previewWm", d.previewWm, prepared.previewWmUrl],
+      ];
+      for (const [k, blob, url] of jobs) {
+        if (!blob || !url) continue;
         try {
-          await requests(() => withRetry(() => put(url, thumb, "image/jpeg", () => undefined, signal), signal));
-          thumbSent = true;
+          await requests(() => withRetry(() => put(url, blob, "image/jpeg", () => undefined, signal), signal));
+          sent[k] = true;
         } catch (e) {
           if ((e as Error).name === "AbortError") throw e;
         }
       }
     }
 
-    const res = await cb.complete(started.id, thumbSent, await crcPromise);
+    const res = await cb.complete(started.id, { crc32: await crcPromise, ...sent, ...dims });
     if (res.error) throw new Error(res.error);
     return true;
   }

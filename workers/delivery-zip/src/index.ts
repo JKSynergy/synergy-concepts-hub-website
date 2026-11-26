@@ -36,27 +36,38 @@ function b64urlToBytes(s: string): Uint8Array {
   return out;
 }
 
-async function verifyToken(token: string, secret: string): Promise<{ p: string; d: string } | null> {
-  if (!secret || secret.length < 32 || token.length > 1024) return null;
+type Claim = { p: string; d: string };
+type Verified = { ok: true; claim: Claim } | { ok: false; reason: "no_secret" | "malformed" | "signature" | "expired" };
+
+async function verifyToken(token: string, secret: string): Promise<Verified> {
+  if (!secret || secret.length < 32) return { ok: false, reason: "no_secret" };
+  if (token.length > 1024) return { ok: false, reason: "malformed" };
   const [encoded, sig, extra] = token.split(".");
-  if (!encoded || !sig || extra !== undefined) return null;
+  if (!encoded || !sig || extra !== undefined) return { ok: false, reason: "malformed" };
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
   let sigBytes: Uint8Array;
   try {
     sigBytes = b64urlToBytes(sig);
   } catch {
-    return null;
+    return { ok: false, reason: "malformed" };
   }
   const ok = await crypto.subtle.verify("HMAC", key, sigBytes, new TextEncoder().encode(CONTEXT + encoded));
-  if (!ok) return null;
+  if (!ok) return { ok: false, reason: "signature" };
   let p: { v?: number; p?: string; d?: string; exp?: number };
   try {
     p = JSON.parse(new TextDecoder().decode(b64urlToBytes(encoded)));
   } catch {
-    return null;
+    return { ok: false, reason: "malformed" };
   }
-  if (p.v !== 1 || !UUID.test(p.p ?? "") || !UUID.test(p.d ?? "") || typeof p.exp !== "number" || p.exp < Date.now()) return null;
-  return { p: p.p!, d: p.d! };
+  if (p.v !== 1 || !UUID.test(p.p ?? "") || !UUID.test(p.d ?? "") || typeof p.exp !== "number") return { ok: false, reason: "malformed" };
+  if (p.exp < Date.now()) return { ok: false, reason: "expired" };
+  return { ok: true, claim: { p: p.p!, d: p.d! } };
+}
+
+/** A short, one-way fingerprint so an admin can confirm both sides hold the same secret. */
+async function fingerprint(secret: string): Promise<string> {
+  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+  return [...new Uint8Array(h)].slice(0, 4).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 const text = (status: number, body: string) =>
@@ -71,11 +82,25 @@ export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
     if (req.method !== "GET" && req.method !== "HEAD") return text(405, "Method not allowed");
+    if (url.pathname === "/health") {
+      const secret = env.DELIVERY_ZIP_SECRET ?? "";
+      return new Response(
+        JSON.stringify({ ok: true, secret_set: secret.length >= 32, secret_length: secret.length, secret_fingerprint: secret ? await fingerprint(secret) : null }),
+        { headers: { "content-type": "application/json", "cache-control": "no-store" } }
+      );
+    }
     const m = url.pathname.match(/^\/zip\/([A-Za-z0-9_\-.]+)\/(\d{1,3})$/);
     if (!m) return text(404, "Not found");
 
-    const claim = await verifyToken(m[1], env.DELIVERY_ZIP_SECRET);
-    if (!claim) return text(403, "This download link has expired. Go back to the portal and choose Download all again.");
+    const v = await verifyToken(m[1], env.DELIVERY_ZIP_SECRET);
+    if (!v.ok) {
+      console.warn("zip link refused", v.reason);
+      if (v.reason === "expired") return text(403, "This download link has expired. Go back to the portal and choose Download all again.");
+      if (v.reason === "no_secret") return text(503, "Download all is not set up yet (the Worker has no DELIVERY_ZIP_SECRET).");
+      if (v.reason === "signature") return text(403, "This download link was not accepted (the portal and the download service hold different secrets).");
+      return text(400, "This download link is not valid.");
+    }
+    const claim = v.claim;
 
     const prefix = `d/${claim.p}/${claim.d}/`;
     const manifestObj = await env.DELIVERIES.get(`${prefix}manifest.json`);

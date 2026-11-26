@@ -156,6 +156,19 @@ export const deliveryObjectKey = (projectId: string, deliveryId: string, fileId:
   `${deliveryPrefix(projectId, deliveryId)}f/${fileId}`;
 export const deliveryThumbKey = (projectId: string, deliveryId: string, fileId: string) =>
   `${deliveryPrefix(projectId, deliveryId)}t/${fileId}.jpg`;
+export const deliveryPreviewKey = (projectId: string, deliveryId: string, fileId: string) =>
+  `${deliveryPrefix(projectId, deliveryId)}p/${fileId}.jpg`;
+export const deliveryPreviewWmKey = (projectId: string, deliveryId: string, fileId: string) =>
+  `${deliveryPrefix(projectId, deliveryId)}w/${fileId}.jpg`;
+export const DELIVERY_PREVIEW_MAX_BYTES = 6 * 1024 * 1024;
+export const DELIVERY_PREVIEW_EDGE = 2048;
+export const DELIVERY_THUMB_EDGE = 640;
+
+/** Videos the browser can usually decode to make a poster frame. */
+export function canPoster(contentType: string): boolean {
+  return contentType === "video/mp4" || contentType === "video/quicktime" || contentType === "video/webm" || contentType === "video/x-m4v";
+}
+
 export const deliveryManifestKey = (projectId: string, deliveryId: string) =>
   `${deliveryPrefix(projectId, deliveryId)}manifest.json`;
 

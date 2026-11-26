@@ -25,6 +25,8 @@ const csp = [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com data:",
   "img-src 'self' data: blob: https:",
+  // Delivery videos stream from the private R2 bucket with short-lived links.
+  "media-src 'self' https://*.r2.cloudflarestorage.com",
   // Client deliveries upload straight from the browser to the private R2 bucket.
   `connect-src 'self' ${supabaseOrigin} ${supabaseWs} https://*.r2.cloudflarestorage.com`.trim(),
   "frame-ancestors 'none'",

@@ -45,7 +45,7 @@ export default async function AdminProjectDetailPage({
 
   if (!project) notFound();
 
-  const deliveries = readOnly ? { deliveries: [], configured: false } : await loadProjectDeliveries(supabase, id);
+  const deliveries = readOnly ? { deliveries: [], configured: false } : await loadProjectDeliveries(supabase, id, { isStaff: true });
 
   const [
     { data: milestones },

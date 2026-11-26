@@ -15,6 +15,7 @@ export function Dialog({
   alert,
   maxWidth,
   dismissible = true,
+  fullscreen = false,
   children,
 }: {
   onClose: () => void;
@@ -22,6 +23,8 @@ export function Dialog({
   alert?: boolean;
   maxWidth?: number;
   dismissible?: boolean;
+  /** Edge-to-edge dark viewer (photo galleries). Same focus and Escape behaviour. */
+  fullscreen?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -72,14 +75,14 @@ export function Dialog({
 
   return (
     <div
-      className="ux-overlay"
+      className={fullscreen ? "ux-overlay ux-overlay--full" : "ux-overlay"}
       onMouseDown={(e) => {
         if (dismissible && e.target === e.currentTarget) closeRef.current();
       }}
     >
       <div
         ref={ref}
-        className="ux-dialog"
+        className={fullscreen ? "ux-dialog ux-dialog--full" : "ux-dialog"}
         role={alert ? "alertdialog" : "dialog"}
         aria-modal="true"
         aria-labelledby={labelledBy}

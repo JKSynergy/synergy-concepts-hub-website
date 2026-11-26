@@ -28,8 +28,12 @@ import {
 } from "@/lib/delivery/r2";
 import {
   attachmentDisposition,
+  canPoster,
   canThumbnail,
   cleanDeliveryTitle,
+  deliveryPreviewKey,
+  deliveryPreviewWmKey,
+  DELIVERY_PREVIEW_MAX_BYTES,
   deliveryManifestKey,
   deliveryObjectKey,
   deliveryPrefix,
@@ -44,6 +48,8 @@ import {
 } from "@/lib/delivery/rules";
 import { createZipToken } from "@/lib/delivery/zip-token";
 import { purgeDeliveryStorage } from "@/lib/delivery/purge";
+import { getPortalBaseUrl } from "@/lib/portal-url";
+import { shareSecret, shareToken } from "@/lib/delivery/share-token";
 
 type Result<T = object> = Partial<T> & { error?: string };
 
@@ -203,16 +209,17 @@ export async function resumeDelivery(deliveryId: string): Promise<Result<{ title
   };
 }
 
+type DerivativeUrls = { thumbUrl: string | null; previewUrl: string | null; previewWmUrl: string | null };
+
 export type PreparedFile =
-  | { mode: "single"; url: string; contentType: string; thumbUrl: string | null }
-  | {
+  | ({ mode: "single"; url: string; contentType: string } & DerivativeUrls)
+  | ({
       mode: "multipart";
       partSize: number;
       parts: { partNumber: number; url: string }[];
       doneBytes: number;
       contentType: string;
-      thumbUrl: string | null;
-    };
+    } & DerivativeUrls);
 
 export async function prepareDeliveryFile(deliveryId: string, fileId: string): Promise<Result<{ prepared: PreparedFile }>> {
   const ctx = await openDeliveryForUpload(deliveryId, fileId);
@@ -221,19 +228,21 @@ export async function prepareDeliveryFile(deliveryId: string, fileId: string): P
   const file = ctx.file!;
   if (file.status === "ready") return { error: "Already uploaded" };
 
-  const thumbUrl = canThumbnail(file.content_type)
-    ? presignUrl(cfg, "PUT", deliveryThumbKey(delivery.project_id, deliveryId, file.id), {
-        expiresIn: UPLOAD_LINK_SECONDS,
-        signedHeaders: { "content-type": "image/jpeg" },
-      })
-    : null;
+  const jpegPut = (key: string) =>
+    presignUrl(cfg, "PUT", key, { expiresIn: UPLOAD_LINK_SECONDS, signedHeaders: { "content-type": "image/jpeg" } });
+  const isPhoto = canThumbnail(file.content_type);
+  const derivatives: DerivativeUrls = {
+    thumbUrl: isPhoto || canPoster(file.content_type) ? jpegPut(deliveryThumbKey(delivery.project_id, deliveryId, file.id)) : null,
+    previewUrl: isPhoto ? jpegPut(deliveryPreviewKey(delivery.project_id, deliveryId, file.id)) : null,
+    previewWmUrl: isPhoto ? jpegPut(deliveryPreviewWmKey(delivery.project_id, deliveryId, file.id)) : null,
+  };
 
   if (!usesMultipart(file.size_bytes)) {
     return {
       prepared: {
         mode: "single",
         contentType: file.content_type,
-        thumbUrl,
+        ...derivatives,
         // Content-Type is part of the signature, so the browser cannot store
         // the object as anything other than the approved type.
         url: presignUrl(cfg, "PUT", file.object_key, {
@@ -284,14 +293,14 @@ export async function prepareDeliveryFile(deliveryId: string, fileId: string): P
     });
   }
   return {
-    prepared: { mode: "multipart", partSize: DELIVERY_PART_BYTES, parts, doneBytes, contentType: file.content_type, thumbUrl },
+    prepared: { mode: "multipart", partSize: DELIVERY_PART_BYTES, parts, doneBytes, contentType: file.content_type, ...derivatives },
   };
 }
 
-async function checkThumb(cfg: R2Config, key: string): Promise<boolean> {
+async function checkJpeg(cfg: R2Config, key: string, maxBytes: number): Promise<boolean> {
   const head = await headObject(cfg, key).catch(() => null);
   if (!head) return false;
-  if (head.size > 0 && head.size <= DELIVERY_THUMB_MAX_BYTES && head.contentType === "image/jpeg") return true;
+  if (head.size > 0 && head.size <= maxBytes && head.contentType === "image/jpeg") return true;
   await deleteObject(cfg, key).catch(() => undefined);
   return false;
 }
@@ -299,7 +308,7 @@ async function checkThumb(cfg: R2Config, key: string): Promise<boolean> {
 export async function completeDeliveryFile(
   deliveryId: string,
   fileId: string,
-  input: { thumbnail: boolean; crc32: number }
+  input: { crc32: number; thumbnail: boolean; preview?: boolean; previewWm?: boolean; width?: number | null; height?: number | null }
 ): Promise<Result<{ done: true }>> {
   const ctx = await openDeliveryForUpload(deliveryId, fileId);
   if ("error" in ctx) return { error: ctx.error as string };
@@ -331,12 +340,32 @@ export async function completeDeliveryFile(
     return { error: "The uploaded file does not match what was prepared. Please upload it again." };
   }
 
+  const isPhoto = canThumbnail(file.content_type);
   const thumbKey = deliveryThumbKey(delivery.project_id, deliveryId, file.id);
-  const hasThumb = input?.thumbnail === true && canThumbnail(file.content_type) ? await checkThumb(cfg, thumbKey) : false;
+  const previewKey = deliveryPreviewKey(delivery.project_id, deliveryId, file.id);
+  const previewWmKey = deliveryPreviewWmKey(delivery.project_id, deliveryId, file.id);
+  const [hasThumb, hasPreview, hasPreviewWm] = await Promise.all([
+    input?.thumbnail === true && (isPhoto || canPoster(file.content_type)) ? checkJpeg(cfg, thumbKey, DELIVERY_THUMB_MAX_BYTES) : false,
+    input?.preview === true && isPhoto ? checkJpeg(cfg, previewKey, DELIVERY_PREVIEW_MAX_BYTES) : false,
+    input?.previewWm === true && isPhoto ? checkJpeg(cfg, previewWmKey, DELIVERY_PREVIEW_MAX_BYTES) : false,
+  ]);
+  const dim = (v: unknown) => (Number.isInteger(v) && (v as number) > 0 && (v as number) <= 100000 ? (v as number) : null);
 
   const { error } = await admin
     .from("delivery_files")
-    .update({ status: "ready", completed_at: new Date().toISOString(), upload_id: null, thumb_key: hasThumb ? thumbKey : null, crc32: crc })
+    .update({
+      status: "ready",
+      completed_at: new Date().toISOString(),
+      upload_id: null,
+      thumb_key: hasThumb ? thumbKey : null,
+      // A clean preview is only kept together with its watermarked copy, so a
+      // locked gallery never has to fall back to the clean one.
+      preview_key: hasPreview && hasPreviewWm ? previewKey : null,
+      preview_wm_key: hasPreview && hasPreviewWm ? previewWmKey : null,
+      width: dim(input?.width),
+      height: dim(input?.height),
+      crc32: crc,
+    })
     .eq("id", file.id);
   if (error) return { error: "Could not record the uploaded file" };
   return { done: true };
@@ -461,6 +490,14 @@ export async function deleteDelivery(projectId: string, deliveryId: string): Pro
 
 // ── Staff and clients: downloads ────────────────────────────────────────────
 
+const LOCKED = "Downloads open once the balance on this project is paid.";
+
+/** Decided by the database: staff always; the owning client once invoices are cleared or staff unlocked it. */
+async function downloadsAllowed(supabase: Awaited<ReturnType<typeof createClient>>, deliveryId: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc("delivery_downloads_allowed", { p_delivery_id: deliveryId });
+  return !error && data === true;
+}
+
 async function clientAllowed(userId: string, role: string | null): Promise<boolean> {
   if (!isClient(role)) return true;
   const access = await checkApplicationAccess(userId);
@@ -484,6 +521,7 @@ export async function getDeliveryFileLink(fileId: string, opts: { inline?: boole
     .maybeSingle();
   if (!f || f.status !== "ready") return { error: "File not found" };
   if (f.object_key !== deliveryObjectKey(f.project_id, f.delivery_id, f.id)) return { error: "File not found" };
+  if (!(await downloadsAllowed(supabase, f.delivery_id))) return { error: LOCKED };
 
   const url = presignUrl(cfg, "GET", f.object_key, {
     expiresIn: DOWNLOAD_LINK_SECONDS,
@@ -500,12 +538,91 @@ export async function getDeliveryZipLink(deliveryId: string): Promise<Result<{ u
   const base = (process.env.DELIVERY_ZIP_URL ?? "").replace(/\/+$/, "");
   const secret = process.env.DELIVERY_ZIP_SECRET ?? "";
   if (!base || secret.length < 32) return { error: "Download all is not set up yet" };
+  try {
+    if (new URL(base).protocol !== "https:") throw new Error("not https");
+  } catch {
+    return { error: "Download all is not set up correctly (check DELIVERY_ZIP_URL)" };
+  }
 
   const { data: d } = await supabase.from("deliveries").select("id, project_id, status, file_count").eq("id", deliveryId).maybeSingle();
   if (!d || d.status !== "ready") return { error: "Delivery not found" };
+  if (!(await downloadsAllowed(supabase, d.id))) return { error: LOCKED };
   // Very large deliveries are zipped in parts (Cloudflare limits how many
   // files one Worker request may read).
   const token = createZipToken(d.project_id, d.id, secret);
   const parts = zipPartCount(d.file_count);
   return { urls: Array.from({ length: parts }, (_, i) => `${base}/zip/${token}/${i + 1}`) };
+}
+
+// ── Staff: download access and cover ────────────────────────────────────────
+
+export async function setDeliveryDownloads(projectId: string, deliveryId: string, unlocked: boolean): Promise<Result> {
+  const s = await requireStaff();
+  if (!s.ok) return { error: "Forbidden" };
+  if (!isUuid(projectId) || !isUuid(deliveryId) || typeof unlocked !== "boolean") return { error: "Invalid request" };
+  const { data, error } = await s.supabase.rpc("set_delivery_downloads", { p_delivery_id: deliveryId, p_project_id: projectId, p_unlocked: unlocked });
+  if (error) return { error: "Could not change download access" };
+  if ((data as { reason?: string } | null)?.reason === "not_found") return { error: "Delivery not found" };
+  revalidateProject(projectId);
+  return {};
+}
+
+export async function setDeliveryCover(projectId: string, deliveryId: string, fileId: string): Promise<Result> {
+  const s = await requireStaff();
+  if (!s.ok) return { error: "Forbidden" };
+  if (!isUuid(projectId) || !isUuid(deliveryId) || !isUuid(fileId)) return { error: "Invalid request" };
+  const { data, error } = await s.supabase.rpc("set_delivery_cover", { p_delivery_id: deliveryId, p_project_id: projectId, p_file_id: fileId });
+  if (error || (data as { reason?: string } | null)?.reason) return { error: "Could not set the cover" };
+  revalidateProject(projectId);
+  return {};
+}
+
+// ── Clients: favourites and share links ─────────────────────────────────────
+
+export async function setFavourite(deliveryId: string, fileId: string, on: boolean): Promise<Result> {
+  const { supabase, user } = await session();
+  if (!user) return { error: "Unauthorized" };
+  if (!isUuid(deliveryId) || !isUuid(fileId) || typeof on !== "boolean") return { error: "Invalid request" };
+  // Row-level security allows only the signed-in client, on deliveries they can see.
+  const res = on
+    ? await supabase.from("delivery_favourites").upsert({ user_id: user.id, file_id: fileId, delivery_id: deliveryId }, { onConflict: "user_id,file_id", ignoreDuplicates: true })
+    : await supabase.from("delivery_favourites").delete().eq("user_id", user.id).eq("file_id", fileId);
+  if (res.error) return { error: "Could not save your favourite" };
+  return {};
+}
+
+const shareUrl = (token: string) => `${getPortalBaseUrl()}/g/${token}`;
+
+/** The view-only link for a delivery, creating one if needed. Owner client or staff. */
+export async function getShareLink(deliveryId: string): Promise<Result<{ url: string }>> {
+  const { supabase, user, role } = await session();
+  if (!user) return { error: "Unauthorized" };
+  if (!isUuid(deliveryId)) return { error: "Delivery not found" };
+  if (!(await clientAllowed(user.id, role))) return { error: "Access to this service is currently suspended" };
+  const secret = shareSecret();
+  if (!secret) return { error: "Sharing is not set up yet" };
+  const { data: d } = await supabase.from("deliveries").select("id, status, is_visible_to_client").eq("id", deliveryId).maybeSingle();
+  if (!d || d.status !== "ready" || !d.is_visible_to_client) return { error: "Publish this delivery before sharing it" };
+  const admin = createAdminClient();
+  const active = () => admin.from("delivery_shares").select("id").eq("delivery_id", deliveryId).is("revoked_at", null).maybeSingle();
+  const { data: existing } = await active();
+  if (existing?.id) return { url: shareUrl(shareToken(existing.id, secret)) };
+  const { data: created, error } = await admin.from("delivery_shares").insert({ delivery_id: deliveryId, created_by: user.id }).select("id").single();
+  if (error || !created) {
+    const { data: again } = await active(); // created at the same moment by another tab
+    return again?.id ? { url: shareUrl(shareToken(again.id, secret)) } : { error: "Could not create a share link" };
+  }
+  return { url: shareUrl(shareToken(created.id, secret)) };
+}
+
+/** Stop the current link working and issue a new one. */
+export async function resetShareLink(deliveryId: string): Promise<Result<{ url: string }>> {
+  const { supabase, user } = await session();
+  if (!user) return { error: "Unauthorized" };
+  if (!isUuid(deliveryId)) return { error: "Delivery not found" };
+  const { data: d } = await supabase.from("deliveries").select("id").eq("id", deliveryId).maybeSingle();
+  if (!d) return { error: "Delivery not found" };
+  const admin = createAdminClient();
+  await admin.from("delivery_shares").update({ revoked_at: new Date().toISOString() }).eq("delivery_id", deliveryId).is("revoked_at", null);
+  return getShareLink(deliveryId);
 }

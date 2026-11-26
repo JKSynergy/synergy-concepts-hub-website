@@ -101,7 +101,32 @@ export interface DeliveryFileView {
   content_type: string;
   kind: "image" | "video" | "audio" | "document" | "archive";
   status: "pending" | "ready";
+  width: number | null;
+  height: number | null;
+  /** grid image (photo thumbnail or video poster) */
   thumb_url: string | null;
+  /** large view: clean when the viewer may download, watermarked otherwise */
+  preview_url: string | null;
+  /** the signed-in viewer hearted it */
+  favourite?: boolean;
+  /** staff only: how many people hearted it */
+  fav_count?: number;
+}
+
+export interface DeliveryLock {
+  /** at least one issued (not draft or cancelled) invoice on the project */
+  issued: boolean;
+  /** every issued invoice on the project is paid in full */
+  cleared: boolean;
+  /** still owed on the project's invoices */
+  balance: number;
+  currency: string;
+  /** the first open invoice, for the "Pay" button */
+  payInvoiceId: string | null;
+  /** staff unlocked downloads early */
+  unlocked: boolean;
+  /** this viewer may download originals */
+  canDownload: boolean;
 }
 
 export interface Delivery {
@@ -110,6 +135,8 @@ export interface Delivery {
   title: string;
   status: DeliveryStatus;
   is_visible_to_client: boolean;
+  downloads_unlocked: boolean;
+  cover_file_id: string | null;
   file_count: number;
   total_bytes: number;
   created_at: string;
@@ -117,6 +144,14 @@ export interface Delivery {
   published_at: string | null;
   expires_at: string | null;
   purged_at: string | null;
+  uploaded_count: number;
+  pending_count: number;
+  pending_bytes: number;
+  all_bytes: number;
+  cover_url: string | null;
+  favourites: number;
+  lock: DeliveryLock;
+  share_path?: string | null;
   files: DeliveryFileView[];
 }
 

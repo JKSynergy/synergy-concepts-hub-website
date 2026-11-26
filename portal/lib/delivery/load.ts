@@ -1,69 +1,236 @@
-// Server-side loader for the deliveries shown on a project page. SERVER ONLY.
-// Reads run under the caller's own session, so row-level security decides
-// what comes back (staff: everything; client: finished, published, unexpired
-// deliveries on their own project). Thumbnail links are signed only for rows
-// the database returned.
+// Server-side loaders for delivery galleries. SERVER ONLY.
+//
+// Signed-in pages read with the caller's own session, so row-level security
+// decides what comes back (staff: everything; client: finished, published,
+// unexpired deliveries on their own project). The guest share page reads with
+// the service role after resolving its token. Image links are signed only for
+// rows that were returned, and the server alone decides whether a viewer gets
+// clean or watermarked previews.
 
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { createClient } from "@/lib/supabase/server";
-import { presignUrl, r2Config } from "@/lib/delivery/r2";
-import { deliveryThumbKey } from "@/lib/delivery/rules";
-import type { Delivery, DeliveryFileView } from "@/lib/types";
+import { presignUrl, r2Config, type R2Config } from "@/lib/delivery/r2";
+import { deliveryPreviewKey, deliveryPreviewWmKey, deliveryThumbKey } from "@/lib/delivery/rules";
+import { openInvoices } from "@/lib/finance/open-invoices";
+import type { Delivery, DeliveryFileView, DeliveryLock } from "@/lib/types";
+import { readShareToken, shareSecret, shareToken } from "@/lib/delivery/share-token";
 
-const THUMB_LINK_SECONDS = 60 * 60 * 2;
+type Supa = Awaited<ReturnType<typeof createClient>> | SupabaseClient;
+const IMAGE_LINK_SECONDS = 60 * 60 * 3;
+const DELIVERY_COLS =
+  "id, project_id, title, status, is_visible_to_client, downloads_unlocked, cover_file_id, file_count, total_bytes, created_at, ready_at, published_at, expires_at, purged_at";
+const FILE_COLS =
+  "id, delivery_id, project_id, relative_path, size_bytes, content_type, kind, thumb_key, preview_key, preview_wm_key, width, height, status";
 
+type FileRow = {
+  id: string;
+  delivery_id: string;
+  project_id: string;
+  relative_path: string;
+  size_bytes: number | string;
+  content_type: string;
+  kind: DeliveryFileView["kind"];
+  thumb_key: string | null;
+  preview_key: string | null;
+  preview_wm_key: string | null;
+  width: number | null;
+  height: number | null;
+  status: DeliveryFileView["status"];
+};
+
+/** What the project still owes, from its issued invoices and settled payments. */
+export async function projectLock(supabase: Supa, projectId: string): Promise<Omit<DeliveryLock, "unlocked" | "canDownload">> {
+  const { data: invoices } = await supabase
+    .from("invoices")
+    .select("id, invoice_number, status, total, currency, due_date")
+    .eq("project_id", projectId)
+    .not("status", "in", "(draft,cancelled)");
+  const issued = invoices ?? [];
+  const ids = issued.map((i) => i.id);
+  const { data: settled } = ids.length
+    ? await supabase.from("payments").select("invoice_id, amount").in("invoice_id", ids).not("paid_at", "is", null)
+    : { data: [] as { invoice_id: string; amount: number | string }[] };
+  const open = openInvoices(issued, settled ?? [], new Date().toISOString().slice(0, 10));
+  return {
+    issued: issued.length > 0,
+    cleared: issued.length > 0 && open.length === 0,
+    balance: open.reduce((a, i) => a + i.balance, 0),
+    currency: open[0]?.currency ?? issued[0]?.currency ?? "UGX",
+    payInvoiceId: open[0]?.id ?? null,
+  };
+}
+
+function signFile(cfg: R2Config | null, f: FileRow, clean: boolean): DeliveryFileView {
+  const ok = (key: string | null, expected: string) => !!cfg && !!key && key === expected;
+  const thumbOk = ok(f.thumb_key, deliveryThumbKey(f.project_id, f.delivery_id, f.id));
+  const previewOk = ok(f.preview_key, deliveryPreviewKey(f.project_id, f.delivery_id, f.id));
+  const wmOk = ok(f.preview_wm_key, deliveryPreviewWmKey(f.project_id, f.delivery_id, f.id));
+  const sign = (key: string) => presignUrl(cfg!, "GET", key, { expiresIn: IMAGE_LINK_SECONDS });
+  const thumb_url = thumbOk ? sign(f.thumb_key!) : null;
+  // Locked viewers only ever get the watermarked preview (or the small thumb).
+  const preview_url = clean ? (previewOk ? sign(f.preview_key!) : thumb_url) : wmOk ? sign(f.preview_wm_key!) : thumb_url;
+  return {
+    id: f.id,
+    delivery_id: f.delivery_id,
+    relative_path: f.relative_path,
+    size_bytes: Number(f.size_bytes),
+    content_type: f.content_type,
+    kind: f.kind,
+    status: f.status,
+    width: f.width,
+    height: f.height,
+    thumb_url,
+    preview_url,
+  };
+}
+
+async function allFiles(supabase: Supa, filter: { deliveryIds: string[]; readyOnly?: boolean }): Promise<FileRow[]> {
+  const out: FileRow[] = [];
+  for (let from = 0; from < 20000; from += 1000) {
+    let q = supabase.from("delivery_files").select(FILE_COLS).in("delivery_id", filter.deliveryIds);
+    if (filter.readyOnly) q = q.eq("status", "ready");
+    const { data } = await q.order("relative_path").range(from, from + 999);
+    if (!data || data.length === 0) break;
+    out.push(...(data as FileRow[]));
+    if (data.length < 1000) break;
+  }
+  return out;
+}
+
+function coverOf(files: FileRow[], coverId: string | null): FileRow | undefined {
+  return (coverId && files.find((f) => f.id === coverId && f.thumb_key)) || files.find((f) => f.kind === "image" && f.thumb_key);
+}
+
+/** Deliveries on a project page: cover, counts and lock state, no full file lists. */
 export async function loadProjectDeliveries(
   supabase: Awaited<ReturnType<typeof createClient>>,
-  projectId: string
+  projectId: string,
+  viewer: { isStaff: boolean }
 ): Promise<{ deliveries: Delivery[]; configured: boolean }> {
   const cfg = r2Config();
-  const { data: rows, error } = await supabase
+  const { data: rows } = await supabase
     .from("deliveries")
-    .select("id, project_id, title, status, is_visible_to_client, file_count, total_bytes, created_at, ready_at, published_at, expires_at, purged_at")
+    .select(DELIVERY_COLS)
     .eq("project_id", projectId)
     .neq("status", "deleted")
     .order("created_at", { ascending: false });
-  if (error || !rows || rows.length === 0) return { deliveries: [], configured: !!cfg };
+  if (!rows || rows.length === 0) return { deliveries: [], configured: !!cfg };
 
-  const ids = rows.map((r) => r.id);
-  const files: DeliveryFileView[] = [];
-  // Page through files (PostgREST returns 1000 rows per request by default).
-  for (let from = 0; from < 20000; from += 1000) {
-    const { data } = await supabase
-      .from("delivery_files")
-      .select("id, delivery_id, project_id, relative_path, size_bytes, content_type, kind, thumb_key, status")
-      .in("delivery_id", ids)
-      .order("relative_path")
-      .range(from, from + 999);
-    if (!data || data.length === 0) break;
-    for (const f of data) {
-      const thumbOk = !!cfg && f.thumb_key === deliveryThumbKey(f.project_id, f.delivery_id, f.id);
-      files.push({
-        id: f.id,
-        delivery_id: f.delivery_id,
-        relative_path: f.relative_path,
-        size_bytes: Number(f.size_bytes),
-        content_type: f.content_type,
-        kind: f.kind,
-        status: f.status,
-        thumb_url: thumbOk && cfg ? presignUrl(cfg, "GET", f.thumb_key!, { expiresIn: THUMB_LINK_SECONDS }) : null,
-      });
-    }
-    if (data.length < 1000) break;
+  const files = await allFiles(supabase, { deliveryIds: rows.map((r) => r.id) });
+  const lock = await projectLock(supabase, projectId);
+  const favCounts = new Map<string, number>();
+  if (viewer.isStaff) {
+    const { data: favs } = await supabase.from("delivery_favourites").select("delivery_id").in("delivery_id", rows.map((r) => r.id));
+    for (const f of favs ?? []) favCounts.set(f.delivery_id, (favCounts.get(f.delivery_id) ?? 0) + 1);
   }
 
-  const byDelivery = new Map<string, DeliveryFileView[]>();
-  for (const f of files) {
-    const list = byDelivery.get(f.delivery_id) ?? [];
-    list.push(f);
-    byDelivery.set(f.delivery_id, list);
-  }
-
-  return {
-    configured: !!cfg,
-    deliveries: rows.map((r) => ({
+  const deliveries: Delivery[] = rows.map((r) => {
+    const mine = files.filter((f) => f.delivery_id === r.id);
+    const ready = mine.filter((f) => f.status === "ready");
+    const cover = coverOf(ready, r.cover_file_id);
+    const unlocked = r.downloads_unlocked || lock.cleared;
+    return {
       ...r,
       total_bytes: Number(r.total_bytes),
-      files: byDelivery.get(r.id) ?? [],
-    })) as Delivery[],
+      uploaded_count: ready.length,
+      pending_count: mine.length - ready.length,
+      pending_bytes: mine.filter((f) => f.status !== "ready").reduce((a, f) => a + Number(f.size_bytes), 0),
+      all_bytes: mine.reduce((a, f) => a + Number(f.size_bytes), 0),
+      cover_url: cover ? signFile(cfg, cover, true).thumb_url : null,
+      favourites: favCounts.get(r.id) ?? 0,
+      lock: { ...lock, unlocked: r.downloads_unlocked, canDownload: viewer.isStaff || unlocked },
+      files: [],
+    } as Delivery;
+  });
+  return { deliveries, configured: !!cfg };
+}
+
+/** One delivery with every file, for the gallery page of a signed-in viewer. */
+export async function loadDeliveryGallery(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  projectId: string,
+  deliveryId: string,
+  viewer: { isStaff: boolean; userId: string }
+): Promise<Delivery | null> {
+  const cfg = r2Config();
+  const { data: r } = await supabase.from("deliveries").select(DELIVERY_COLS).eq("id", deliveryId).eq("project_id", projectId).maybeSingle();
+  if (!r || r.status === "deleted") return null;
+
+  const lock = await projectLock(supabase, projectId);
+  // The client's own permission comes from the database, not from this page.
+  let canDownload = viewer.isStaff;
+  if (!viewer.isStaff) {
+    const { data } = await supabase.rpc("delivery_downloads_allowed", { p_delivery_id: deliveryId });
+    canDownload = data === true;
+  }
+  const clean = viewer.isStaff || canDownload;
+  const files = await allFiles(supabase, { deliveryIds: [deliveryId], readyOnly: true });
+
+  const { data: favs } = await supabase.from("delivery_favourites").select("file_id, user_id").eq("delivery_id", deliveryId);
+  const mine = new Set((favs ?? []).filter((f) => f.user_id === viewer.userId).map((f) => f.file_id));
+  const counts = new Map<string, number>();
+  for (const f of favs ?? []) counts.set(f.file_id, (counts.get(f.file_id) ?? 0) + 1);
+
+  const views = files.map((f) => ({
+    ...signFile(cfg, f, clean),
+    favourite: mine.has(f.id),
+    fav_count: viewer.isStaff ? counts.get(f.id) ?? 0 : undefined,
+  }));
+  const cover = coverOf(files, r.cover_file_id);
+  let shareUrl: string | null = null;
+  const { data: share } = await supabase.from("delivery_shares").select("id").eq("delivery_id", deliveryId).is("revoked_at", null).maybeSingle();
+  const secret = shareSecret();
+  if (share?.id && secret) shareUrl = `/g/${shareToken(share.id, secret)}`;
+
+  return {
+    ...r,
+    total_bytes: Number(r.total_bytes),
+    uploaded_count: files.length,
+    pending_count: 0,
+    pending_bytes: 0,
+    all_bytes: Number(r.total_bytes),
+    cover_url: cover ? signFile(cfg, cover, clean).preview_url : null,
+    favourites: (favs ?? []).length,
+    lock: { ...lock, unlocked: r.downloads_unlocked, canDownload },
+    share_path: shareUrl,
+    files: views,
+  } as Delivery;
+}
+
+/** The guest view behind a share link. Never downloadable; watermarked until cleared. */
+export async function loadSharedGallery(
+  admin: SupabaseClient,
+  token: string
+): Promise<{ delivery: Delivery; projectTitle: string; eventDate: string | null } | null> {
+  const secret = shareSecret();
+  const shareId = secret ? readShareToken(token, secret) : null;
+  if (!shareId) return null;
+  const cfg = r2Config();
+  const { data: share } = await admin.from("delivery_shares").select("delivery_id, revoked_at").eq("id", shareId).maybeSingle();
+  if (!share || share.revoked_at) return null;
+  const { data: r } = await admin.from("deliveries").select(DELIVERY_COLS).eq("id", share.delivery_id).maybeSingle();
+  if (!r || r.status !== "ready" || !r.is_visible_to_client || !r.expires_at || new Date(r.expires_at) <= new Date()) return null;
+  const { data: project } = await admin.from("projects").select("title, start_date").eq("id", r.project_id).maybeSingle();
+  const { data: unlocked } = await admin.rpc("delivery_unlocked_for_display", { p_delivery_id: r.id });
+  const clean = unlocked === true;
+  const files = await allFiles(admin, { deliveryIds: [r.id], readyOnly: true });
+  // Guests see photos and video posters only; documents and archives stay in the portal.
+  const visible = files.filter((f) => f.kind === "image" || f.kind === "video");
+  const cover = coverOf(files, r.cover_file_id);
+  return {
+    projectTitle: project?.title ?? "",
+    eventDate: project?.start_date ?? null,
+    delivery: {
+      ...r,
+      total_bytes: Number(r.total_bytes),
+      uploaded_count: visible.length,
+      pending_count: 0,
+      pending_bytes: 0,
+      all_bytes: Number(r.total_bytes),
+      cover_url: cover ? signFile(cfg, cover, clean).preview_url : null,
+      favourites: 0,
+      lock: { issued: true, cleared: clean, balance: 0, currency: "UGX", payInvoiceId: null, unlocked: false, canDownload: false },
+      files: visible.map((f) => signFile(cfg, f, clean)),
+    } as Delivery,
   };
 }

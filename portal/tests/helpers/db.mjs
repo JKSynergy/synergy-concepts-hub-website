@@ -64,6 +64,13 @@ export async function createDb({ upTo } = {}) {
       GRANT SELECT ON public.deliveries, public.delivery_files TO authenticated;
     `);
   }
+  if (!upTo || upTo >= "043_delivery_galleries.sql") {
+    await db.exec(`
+      REVOKE ALL ON public.delivery_favourites, public.delivery_shares FROM PUBLIC, anon, authenticated;
+      GRANT SELECT, INSERT, DELETE ON public.delivery_favourites TO authenticated;
+      GRANT SELECT ON public.delivery_shares TO authenticated;
+    `);
+  }
   return db;
 }
 

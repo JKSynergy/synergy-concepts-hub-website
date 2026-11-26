@@ -35,7 +35,7 @@ export default async function ClientProjectDetailPage({
 
   if (!project) notFound();
 
-  const deliveries = await loadProjectDeliveries(supabase, id);
+  const deliveries = await loadProjectDeliveries(supabase, id, { isStaff: false });
 
   const [{ data: milestones }, { data: updates }, { data: deliverables }] =
     await Promise.all([

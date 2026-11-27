@@ -12,6 +12,7 @@ import type { createClient } from "@/lib/supabase/server";
 import { presignUrl, r2Config, type R2Config } from "@/lib/delivery/r2";
 import { deliveryPreviewKey, deliveryThumbKey } from "@/lib/delivery/rules";
 import { openInvoices } from "@/lib/finance/open-invoices";
+import { onlinePaymentCurrencies } from "@/lib/finance/payments";
 import type { Delivery, DeliveryAlbum, DeliveryFileView, DeliveryLock } from "@/lib/types";
 import { readShareToken, shareSecret, shareToken } from "@/lib/delivery/share-token";
 
@@ -57,6 +58,10 @@ export async function projectLock(supabase: Supa, projectId: string): Promise<Om
     balance: open.reduce((a, i) => a + i.balance, 0),
     currency: open[0]?.currency ?? issued[0]?.currency ?? "UGX",
     payInvoiceId: open[0]?.id ?? null,
+    payInvoiceNumber: open[0]?.invoice_number ?? null,
+    payInvoiceBalance: open[0]?.balance ?? 0,
+    openCount: open.length,
+    payOnline: !!process.env.PAYSTACK_SECRET_KEY && !!open[0] && onlinePaymentCurrencies(process.env.PAYSTACK_CURRENCY).includes(String(open[0].currency ?? "").toUpperCase()),
   };
 }
 

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import {
   validatePaymentIntent as validateRaw, verifyPaystackSignature, processPaystackWebhook, outstandingMinor, toMinor,
-  onlinePaymentCurrencies, onlinePaymentAvailability,
+  onlinePaymentCurrencies, onlinePaymentAvailability, galleryReturnPath,
 } from "../lib/finance/payments.ts";
 
 // Paystack configured for UGX unless a test says otherwise.
@@ -202,4 +202,17 @@ test("webhook: currency check never bypasses signature, amount or idempotency ch
   assert.equal(s.flags[0].reason, "amount_mismatch");
   await call(s, body); await call(s, body);
   assert.deepEqual(s.settled, ["p1"]);
+});
+
+test("gallery payments only return to the invoice's own project on this site", () => {
+  const inv = "11111111-1111-1111-1111-111111111111";
+  const proj = "22222222-2222-2222-2222-222222222222";
+  const gal = "33333333-3333-3333-3333-333333333333";
+  assert.equal(galleryReturnPath(`/client/projects/${proj}/gallery/${gal}`, inv, proj), `/client/projects/${proj}/gallery/${gal}?paid=${inv}`);
+  assert.equal(galleryReturnPath(`/client/projects/${proj}`, inv, proj), `/client/projects/${proj}?paid=${inv}`);
+  assert.equal(galleryReturnPath(`/client/projects/${gal}/gallery/${gal}`, inv, proj), null, "another project");
+  assert.equal(galleryReturnPath(`/client/projects/${proj}/gallery/${gal}`, inv, null), null, "invoice without a project");
+  for (const bad of [`https://evil.example/client/projects/${proj}`, `//evil.example/client/projects/${proj}`, `/client/projects/${proj}/../../admin`, `/admin/projects/${proj}`, `/client/projects/${proj}?x=1`, 42, null]) {
+    assert.equal(galleryReturnPath(bad, inv, proj), null, String(bad));
+  }
 });

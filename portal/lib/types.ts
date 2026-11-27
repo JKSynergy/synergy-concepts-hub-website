@@ -124,6 +124,13 @@ export interface DeliveryLock {
   currency: string;
   /** the first open invoice, for the "Pay" button */
   payInvoiceId: string | null;
+  /** that invoice's number and what is still owed on it */
+  payInvoiceNumber?: string | null;
+  payInvoiceBalance?: number;
+  /** how many invoices on the project are still open */
+  openCount?: number;
+  /** the client can pay online (Paystack set up for this currency) */
+  payOnline?: boolean;
   /** staff unlocked downloads early */
   unlocked: boolean;
   /** this viewer may download originals */

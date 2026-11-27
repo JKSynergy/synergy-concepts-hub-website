@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { fromMinor, onlinePaymentCurrencies, validatePaymentIntent } from "@/lib/finance/payments";
+import { fromMinor, galleryReturnPath, onlinePaymentCurrencies, validatePaymentIntent } from "@/lib/finance/payments";
 import { isUuid } from "@/lib/security/access";
 import { getPortalBaseUrl } from "@/lib/portal-url";
 import { checkApplicationAccess } from "@/lib/actions/application-suspension";
@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: access.error }, { status: 403 });
   }
 
-  let body: { invoiceId?: unknown; amount?: unknown };
+  let body: { invoiceId?: unknown; amount?: unknown; returnTo?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -40,7 +40,7 @@ export async function POST(req: NextRequest) {
   // Both reads use the caller's own session, so row-level security also applies:
   // a client only ever sees their own non-draft invoices and settled payments.
   const [{ data: invoice }, { data: settled }] = await Promise.all([
-    supabase.from("invoices").select("client_id, status, total, currency").eq("id", invoiceId).maybeSingle(),
+    supabase.from("invoices").select("client_id, project_id, status, total, currency").eq("id", invoiceId).maybeSingle(),
     supabase.from("payments").select("amount").eq("invoice_id", invoiceId).not("paid_at", "is", null),
   ]);
 
@@ -55,6 +55,15 @@ export async function POST(req: NextRequest) {
   });
   if (!intent.ok) {
     return NextResponse.json({ error: intent.error }, { status: intent.status });
+  }
+
+  // Where Paystack sends the client back: the invoice page, or (when paying
+  // from a photo gallery) that gallery, but only on this invoice's own project.
+  let callbackPath = `/client/invoices/${invoiceId}`;
+  if (body.returnTo !== undefined) {
+    const path = galleryReturnPath(body.returnTo, invoiceId, invoice?.project_id);
+    if (!path) return NextResponse.json({ error: "Invalid return page" }, { status: 400 });
+    callbackPath = path;
   }
 
   // The customer e-mail comes from the signed-in account, never from the request.
@@ -96,7 +105,7 @@ export async function POST(req: NextRequest) {
       reference,
       // Always the invoice's own currency (validated above), never the browser's.
       currency: intent.currency,
-      callback_url: `${getPortalBaseUrl()}/client/invoices/${invoiceId}`,
+      callback_url: `${getPortalBaseUrl()}${callbackPath}`,
       metadata: { invoice_id: invoiceId, user_id: user.id },
     }),
   });

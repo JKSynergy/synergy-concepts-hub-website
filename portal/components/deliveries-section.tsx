@@ -26,6 +26,7 @@ import {
   type PickedFile,
 } from "@/lib/delivery/uploader";
 import type { Delivery, DeliveryAlbum } from "@/lib/types";
+import { PayToDownload } from "@/components/pay-to-download";
 import { Dialog } from "@/components/ux/dialog";
 import { useFeedback } from "@/components/ux/feedback";
 import { EmptyState, Section, StatusMark, money, type Tone } from "@/components/ux/primitives";
@@ -228,7 +229,7 @@ function DeliveryRow({
             </button>
           )}
           {!isStaff && !d.lock.canDownload && payHref && (
-            <a className="ux-btn ux-btn--primary" href={payHref}>Pay {money(d.lock.balance, d.lock.currency)} to download</a>
+            <PayToDownload lock={d.lock} returnTo={`/client/projects/${d.project_id}/gallery/${d.id}`} />
           )}
           {isStaff && canManage && (d.status === "uploading" || (d.status === "ready" && d.pending_count > 0)) && (
             <button type="button" className="ux-textbtn" onClick={onResume}>

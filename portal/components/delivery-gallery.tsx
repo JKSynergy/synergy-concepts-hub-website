@@ -34,6 +34,7 @@ import { Dialog } from "@/components/ux/dialog";
 import { useFeedback } from "@/components/ux/feedback";
 import { money } from "@/components/ux/primitives";
 import { UploadDialog, type AddTarget } from "@/components/deliveries-section";
+import { PayToDownload, PaymentReturn } from "@/components/pay-to-download";
 
 type Mode = "client" | "staff" | "guest";
 
@@ -272,11 +273,7 @@ export default function DeliveryGallery({
               {busy === "zip" ? "Preparing…" : `Download all (${formatBytes(d.total_bytes)})`}
             </button>
           )}
-          {locked && payHref && (
-            <a className="ux-btn ux-btn--primary" href={payHref} data-action="pay-to-download">
-              Pay {money(lock.balance, lock.currency)} to download
-            </a>
-          )}
+          {locked && payHref && <PayToDownload lock={lock} returnTo={`/client/projects/${d.project_id}/gallery/${d.id}`} />}
           {canUpload && (
             <button type="button" className="ux-btn ux-btn--secondary" onClick={() => openUpload("auto")} data-action="upload-to-gallery">
               Upload
@@ -308,6 +305,7 @@ export default function DeliveryGallery({
         </div>
       </header>
 
+      {mode === "client" && <PaymentReturn lock={lock} />}
       {locked && (
         <div className="ux-gal-note" role="note">
           {lock.issued

@@ -310,3 +310,18 @@ export async function processPaystackWebhook(
     return { status: 500, body: { error: "Temporary failure, please retry" } };
   }
 }
+
+const RETURN_UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+const RETURN_TO = new RegExp(`^/client/projects/(${RETURN_UUID})(?:/gallery/${RETURN_UUID})?$`, "i");
+
+/**
+ * Where Paystack may send a client back after paying from a photo gallery:
+ * only that invoice's own project page or one of its galleries, on this site.
+ * Returns the path with ?paid=<invoice id>, or null when not allowed.
+ */
+export function galleryReturnPath(returnTo: unknown, invoiceId: string, invoiceProjectId: string | null | undefined): string | null {
+  if (typeof returnTo !== "string" || !invoiceProjectId) return null;
+  const m = returnTo.match(RETURN_TO);
+  if (!m || m[1].toLowerCase() !== String(invoiceProjectId).toLowerCase()) return null;
+  return `${m[0]}?paid=${invoiceId}`;
+}

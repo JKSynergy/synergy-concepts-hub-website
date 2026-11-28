@@ -261,3 +261,33 @@ test("album covers must be a finished file of the same delivery", async () => {
   if (otherFile) await rejects(asService(db, () => db.exec(`UPDATE public.delivery_albums SET cover_file_id = '${otherFile}' WHERE id = '${A1}'`)), "other delivery");
   await rejects(asUser(db, STAFF, () => db.exec(`UPDATE public.delivery_albums SET cover_file_id = NULL WHERE id = '${A1}'`)), "server only");
 });
+
+// ── Migration 047: album selection, view counts ─────────────────────────────
+
+test("an album selection caps the client's hearts and freezes them once submitted", async () => {
+  const db = await setup();
+  const fav = (f) => asUser(db, CLIENT_A, () => db.exec(`INSERT INTO public.delivery_favourites (user_id, file_id, delivery_id) VALUES ('${CLIENT_A}', '${f}', '${D}')`));
+  const mine = () => asUser(db, CLIENT_A, async () => (await db.query(`SELECT file_id FROM public.delivery_favourites WHERE user_id = '${CLIENT_A}'`)).rows.map((r) => r.file_id));
+  await asService(db, () => db.exec(`UPDATE public.deliveries SET selection_limit = 1, selection_label = 'printed album' WHERE id = '${D}'`));
+  await fav(F1);
+  await rejects(fav(F2), "over the limit");
+  await asService(db, () => db.exec(`UPDATE public.deliveries SET selection_submitted_at = now() WHERE id = '${D}'`));
+  await asUser(db, CLIENT_A, () => db.exec(`DELETE FROM public.delivery_favourites WHERE file_id = '${F1}'`));
+  assert.deepEqual(await mine(), [F1], "submitted selection cannot be removed");
+  // Staff reopen: changes are allowed again.
+  await asService(db, () => db.exec(`UPDATE public.deliveries SET selection_submitted_at = NULL WHERE id = '${D}'`));
+  await asUser(db, CLIENT_A, () => db.exec(`DELETE FROM public.delivery_favourites WHERE file_id = '${F1}'`));
+  await fav(F2);
+  assert.deepEqual(await mine(), [F2]);
+  await rejects(asService(db, () => db.exec(`UPDATE public.deliveries SET selection_limit = 0 WHERE id = '${D}'`)), "limit at least 1");
+});
+
+test("view counts are written by the server only and read by staff only", async () => {
+  const db = await setup();
+  await asService(db, () => db.exec(`SELECT public.record_delivery_view('${D}', 'guest'); SELECT public.record_delivery_view('${D}', 'guest'); SELECT public.record_delivery_view('${D}', 'client'); SELECT public.record_delivery_view('${D}', 'client');`));
+  const rows = await asUser(db, STAFF, async () => (await db.query(`SELECT audience, views FROM public.delivery_view_counts ORDER BY audience`)).rows);
+  assert.deepEqual(rows, [{ audience: "client", views: 1 }, { audience: "guest", views: 2 }], "client reloads within 10 minutes are one visit");
+  assert.equal(await asUser(db, CLIENT_A, async () => (await db.query(`SELECT count(*)::int c FROM public.delivery_view_counts`)).rows[0].c), 0);
+  await rejects(asUser(db, CLIENT_A, () => db.exec(`SELECT public.record_delivery_view('${D}', 'guest')`)), "clients cannot inflate counts");
+  await rejects(asService(db, () => db.exec(`SELECT public.record_delivery_view('${D}', 'robot')`)));
+});

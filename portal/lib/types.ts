@@ -169,6 +169,14 @@ export interface Delivery {
   favourites: number;
   lock: DeliveryLock;
   share_path?: string | null;
+  /** album selection: the client chooses up to this many photos (null: off) */
+  selection_limit?: number | null;
+  selection_label?: string | null;
+  selection_submitted_at?: string | null;
+  /** first time the client downloaded anything */
+  client_downloaded_at?: string | null;
+  /** staff: how often the gallery was opened */
+  views?: { client: number; guest: number; clientLast: string | null; guestLast: string | null };
   albums?: DeliveryAlbum[];
   /** staff, when no invoice is linked to the project: the client's issued invoices without a project */
   unlinked_invoices?: { id: string; invoice_number: string; status: string; total: number; currency: string; issue_date: string }[];

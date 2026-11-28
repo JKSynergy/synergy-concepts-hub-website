@@ -23,6 +23,38 @@ const DELIVERY_COLS =
 const FILE_COLS =
   "id, delivery_id, project_id, relative_path, size_bytes, content_type, kind, thumb_key, preview_key, width, height, status, album_id";
 
+// Columns from migration 047; read separately so galleries still open before it is run.
+const SELECTION_COLS = "selection_limit, selection_label, selection_submitted_at, client_downloaded_at";
+
+async function selectionOf(supabase: Supa, deliveryId: string) {
+  const { data, error } = await supabase.from("deliveries").select(SELECTION_COLS).eq("id", deliveryId).maybeSingle();
+  if (error || !data) return {};
+  return data as { selection_limit: number | null; selection_label: string | null; selection_submitted_at: string | null; client_downloaded_at: string | null };
+}
+
+/** Count an opening of the gallery (client or share-link guest). Best effort, never blocks the page. */
+async function recordView(deliveryId: string, audience: "client" | "guest") {
+  try {
+    const { createAdminClient } = await import("@/lib/supabase/admin");
+    await createAdminClient().rpc("record_delivery_view", { p_delivery_id: deliveryId, p_audience: audience });
+  } catch {
+    /* before migration 047, or a transient error */
+  }
+}
+
+async function viewsOf(supabase: Supa, deliveryId: string): Promise<Delivery["views"]> {
+  const { data, error } = await supabase.from("delivery_view_counts").select("audience, views, last_seen_at").eq("delivery_id", deliveryId).limit(1000);
+  if (error) return undefined;
+  const out = { client: 0, guest: 0, clientLast: null as string | null, guestLast: null as string | null };
+  for (const r of data ?? []) {
+    const who = r.audience === "guest" ? "guest" : "client";
+    out[who] += r.views;
+    const k = who === "guest" ? "guestLast" : "clientLast";
+    if (!out[k] || r.last_seen_at > out[k]!) out[k] = r.last_seen_at;
+  }
+  return out;
+}
+
 type FileRow = {
   id: string;
   delivery_id: string;
@@ -188,6 +220,9 @@ export async function loadDeliveryGallery(
     canDownload = data === true;
   }
   const files = await allFiles(supabase, { deliveryIds: [deliveryId], readyOnly: true });
+  const selection = await selectionOf(supabase, deliveryId);
+  if (!viewer.isStaff) await recordView(deliveryId, "client");
+  const viewStats = viewer.isStaff ? await viewsOf(supabase, deliveryId) : undefined;
 
   const { data: favs } = await supabase.from("delivery_favourites").select("file_id, user_id").eq("delivery_id", deliveryId);
   const mine = new Set((favs ?? []).filter((f) => f.user_id === viewer.userId).map((f) => f.file_id));
@@ -236,6 +271,8 @@ export async function loadDeliveryGallery(
     cover_url: cover ? signFile(cfg, cover).preview_url : null,
     favourites: (favs ?? []).length,
     unlinked_invoices: unlinked,
+    ...selection,
+    views: viewStats,
     lock: { ...lock, unlocked: r.downloads_unlocked, canDownload },
     share_path: shareUrl,
     albums: await albumsOf(supabase, deliveryId),
@@ -258,6 +295,7 @@ export async function loadSharedGallery(
   if (!r || r.status !== "ready" || !r.is_visible_to_client || !r.expires_at || new Date(r.expires_at) <= new Date()) return null;
   const { data: project } = await admin.from("projects").select("title, start_date").eq("id", r.project_id).maybeSingle();
   const files = await allFiles(admin, { deliveryIds: [r.id], readyOnly: true });
+  await recordView(r.id, "guest");
   // Guests see photos and video posters only; documents and archives stay in the portal.
   const visible = files.filter((f) => f.kind === "image" || f.kind === "video");
   const cover = coverOf(files, r.cover_file_id);

@@ -19,7 +19,10 @@ import {
   renameAlbum,
   getShareLink,
   renameDelivery,
+  reopenDeliverySelection,
   resetShareLink,
+  setDeliverySelection,
+  submitDeliverySelection,
   setAlbumCover,
   setDeliveryCover,
   setDeliveryDownloads,
@@ -35,6 +38,7 @@ import { useFeedback } from "@/components/ux/feedback";
 import { money } from "@/components/ux/primitives";
 import { UploadDialog, type AddTarget } from "@/components/deliveries-section";
 import { PayToDownload, PaymentReturn } from "@/components/pay-to-download";
+import { SCH_BRAND } from "@/lib/pdf/invoice-doc";
 
 type Mode = "client" | "staff" | "guest";
 
@@ -43,6 +47,13 @@ const fileName = (p: string) => p.split("/").pop() ?? p;
 const ratioOf = (f: DeliveryFileView) => (f.width && f.height ? f.width / f.height : 1.5);
 const filmTitle = (p: string) => fileName(p).replace(/\.[^.]+$/, "").replace(/[_]+/g, " ");
 const sumBytes = (list: DeliveryFileView[]) => list.reduce((a, f) => a + f.size_bytes, 0);
+const fmtShort = (d: string | null) => {
+  if (!d) return "";
+  const t = new Date(d);
+  const today = new Date();
+  if (t.toDateString() === today.toDateString()) return "today";
+  return t.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+};
 
 export default function DeliveryGallery({
   delivery: d,
@@ -112,6 +123,10 @@ export default function DeliveryGallery({
     return activeTab ? photos.filter(activeTab.match) : photos;
   }, [photos, tab, activeTab]);
   const favCount = photos.filter((f) => f.favourite).length;
+  // Album selection: the client's hearts are the choice, up to the limit.
+  const selLimit = d.selection_limit ?? null;
+  const selLabel = d.selection_label ?? "album";
+  const selSent = !!(selLimit && d.selection_submitted_at);
 
   // Films: one group per Films album, then any other videos.
   const filmGroups = useMemo(() => {
@@ -132,6 +147,7 @@ export default function DeliveryGallery({
 
   const [viewer, setViewer] = useState<{ list: DeliveryFileView[]; index: number; album?: DeliveryAlbum } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [selEdit, setSelEdit] = useState<{ on: boolean; limit: string; label: string } | null>(null);
 
   // Opening an album shows that album's cover (chosen by staff, else its first photo).
   const albumCover = activeTab?.album
@@ -164,9 +180,9 @@ export default function DeliveryGallery({
     else setZipParts({ label: album ? album.name : "everything", urls: res.urls });
   }
 
-  async function downloadOne(f: DeliveryFileView) {
+  async function downloadOne(f: DeliveryFileView, size: "full" | "web" = "full") {
     setBusy(f.id);
-    const res = await getDeliveryFileLink(f.id);
+    const res = await getDeliveryFileLink(f.id, { size });
     setBusy(null);
     if (res.error || !res.url) toast(res.error ?? "Could not prepare the download", "error");
     else window.location.assign(res.url);
@@ -174,6 +190,10 @@ export default function DeliveryGallery({
 
   async function toggleFavourite(f: DeliveryFileView) {
     const on = !f.favourite;
+    if (on && selLimit && favCount >= selLimit) {
+      toast(`You can choose up to ${selLimit} photos. Remove one to add another.`, "error");
+      return;
+    }
     setFiles((list) => list.map((x) => (x.id === f.id ? { ...x, favourite: on } : x)));
     setViewer((v) => (v ? { ...v, list: v.list.map((x) => (x.id === f.id ? { ...x, favourite: on } : x)) } : v));
     const res = await setFavourite(d.id, f.id, on);
@@ -210,6 +230,56 @@ export default function DeliveryGallery({
       toast(unlock ? "Downloads allowed" : "Downloads locked");
       router.refresh();
     }
+  }
+
+  async function sendSelection() {
+    const ok = await askConfirm({
+      title: `Send your ${favCount} photos?`,
+      body: `We'll use these ${favCount} photos for your ${selLabel}. After you send them you can't change the choice yourself; contact us if you need to.`,
+      confirmLabel: "Send my selection",
+    });
+    if (!ok) return;
+    setBusy("sel");
+    const res = await submitDeliverySelection(d.id);
+    setBusy(null);
+    if (res.error) toast(res.error, "error");
+    else {
+      toast(`Thank you. Your ${res.count} photos were sent to the studio.`);
+      router.refresh();
+    }
+  }
+
+  async function downloadSelection() {
+    setBusy("zip:sel");
+    const res = await getDeliveryZipLink(d.id, "selection");
+    setBusy(null);
+    if (res.error || !res.urls?.length) toast(res.error ?? "Could not prepare the download", "error");
+    else if (res.urls.length === 1) window.location.assign(res.urls[0]);
+    else setZipParts({ label: "the client's selection", urls: res.urls });
+  }
+
+  async function saveSelection(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selEdit) return;
+    const n = Number(selEdit.limit);
+    if (selEdit.on && (!Number.isInteger(n) || n < 1 || n > 3000)) return toast("Choose a number from 1 to 3,000", "error");
+    setBusy("selsave");
+    const res = await setDeliverySelection(d.id, selEdit.on ? n : null, selEdit.label);
+    setBusy(null);
+    if (res.error) return toast(res.error, "error");
+    toast(selEdit.on ? `The client can now choose ${n} photos` : "Selection switched off");
+    setSelEdit(null);
+    router.refresh();
+  }
+
+  async function reopenSelection() {
+    setBusy("selsave");
+    const res = await reopenDeliverySelection(d.id);
+    setBusy(null);
+    if (res.error) return toast(res.error, "error");
+    toast("The client can change their selection again");
+    setSelEdit(null);
+    router.refresh();
   }
 
   async function linkInvoice(id: string, number: string) {
@@ -297,6 +367,11 @@ export default function DeliveryGallery({
               {organising ? "Done" : "Albums"}
             </button>
           )}
+          {mode === "staff" && d.status === "ready" && (
+            <button type="button" className="ux-btn ux-btn--secondary" onClick={() => setSelEdit({ on: !!selLimit, limit: String(selLimit ?? 60), label: d.selection_label ?? "printed album" })} data-action="selection-settings">
+              Selection
+            </button>
+          )}
           {mode === "staff" && (
             <button type="button" className="ux-btn ux-btn--secondary" onClick={toggleUnlock} disabled={busy === "unlock"} data-action="toggle-unlock">
               {d.downloads_unlocked ? "Lock downloads" : "Allow downloads now"}
@@ -306,6 +381,23 @@ export default function DeliveryGallery({
       </header>
 
       {mode === "client" && <PaymentReturn lock={lock} />}
+      {mode === "client" && selLimit && (
+        <div className={`ux-gal-note ux-gal-sel${selSent ? " ux-gal-note--ok" : ""}`} role="note" data-note="selection">
+          {selSent ? (
+            <>You sent <b>{favCount}</b> photos for your {selLabel} on {fmtDate(d.selection_submitted_at!)}. Contact us if you need to change them.</>
+          ) : (
+            <>
+              <span>
+                <b>Choose your photos for the {selLabel}.</b> Tap ♥ on up to {selLimit}.{" "}
+                <span className="ux-gal-selcount">{favCount} of {selLimit} chosen</span>
+              </span>
+              <button type="button" className="ux-btn ux-btn--primary" onClick={sendSelection} disabled={favCount === 0 || busy === "sel"} data-action="send-selection">
+                {busy === "sel" ? "Sending…" : "Send my selection"}
+              </button>
+            </>
+          )}
+        </div>
+      )}
       {locked && (
         <div className="ux-gal-note" role="note">
           {lock.issued
@@ -328,10 +420,41 @@ export default function DeliveryGallery({
               : lock.issued
                 ? <>downloads locked, {money(lock.balance, lock.currency)} still owed.</>
                 : <>downloads locked, because no invoice is linked to this project.</>}
-          {staffFavs > 0 && (
+          {selLimit ? (
             <>
-              {" "}· Client favourites: <b>{staffFavs}</b>{" "}
-              <button type="button" className="ux-textbtn" onClick={copyFavouriteNames}>Copy file names</button>
+              <br />
+              Selection for the {selLabel}: <b>{staffFavs} of {selLimit}</b> chosen
+              {d.selection_submitted_at ? <>, sent {fmtDate(d.selection_submitted_at)}</> : <>, not sent yet</>}.{" "}
+              {staffFavs > 0 && (
+                <>
+                  <button type="button" className="ux-textbtn" onClick={copyFavouriteNames}>Copy file names</button>
+                  {" · "}
+                  <button type="button" className="ux-textbtn" onClick={downloadSelection} disabled={busy === "zip:sel"} data-action="download-selection">
+                    {busy === "zip:sel" ? "Preparing…" : "Download selection"}
+                  </button>
+                </>
+              )}
+            </>
+          ) : (
+            staffFavs > 0 && (
+              <>
+                {" "}· Client favourites: <b>{staffFavs}</b>{" "}
+                <button type="button" className="ux-textbtn" onClick={copyFavouriteNames}>Copy file names</button>
+              </>
+            )
+          )}
+          {d.views && d.is_visible_to_client && (
+            <>
+              <br />
+              {d.views.client > 0
+                ? <>Client opened it {d.views.client} {d.views.client === 1 ? "time" : "times"} (last {fmtShort(d.views.clientLast)})</>
+                : <>The client has not opened it yet</>}
+              {" · "}
+              {d.views.guest > 0
+                ? <>shared-link views: {d.views.guest} (last {fmtShort(d.views.guestLast)})</>
+                : <>no shared-link views yet</>}
+              {" · "}
+              {d.client_downloaded_at ? <>client first downloaded {fmtShort(d.client_downloaded_at)}</> : <>no client downloads yet</>}
             </>
           )}
           {!lock.issued && unlinked.length > 0 && (
@@ -394,7 +517,7 @@ export default function DeliveryGallery({
               ))}
               {mode === "client" && (
                 <button type="button" className={tab === "favourites" ? "is-on" : ""} onClick={() => setTab("favourites")}>
-                  ♥ Favourites <span>{favCount}</span>
+                  {selLimit ? <>♥ Your selection <span>{favCount} / {selLimit}</span></> : <>♥ Favourites <span>{favCount}</span></>}
                 </button>
               )}
             </nav>
@@ -441,8 +564,8 @@ export default function DeliveryGallery({
                 });
               }}
               selected={organising ? selected : undefined}
-              onFavourite={mode === "client" ? toggleFavourite : undefined}
-              onDownload={canDownload && !organising ? downloadOne : undefined}
+              onFavourite={mode === "client" && !selSent ? toggleFavourite : undefined}
+              onDownload={canDownload && !organising ? (f) => downloadOne(f) : undefined}
               staff={mode === "staff"}
             />
           )}
@@ -540,7 +663,8 @@ export default function DeliveryGallery({
           mode={mode}
           canDownload={canDownload}
           onDownload={downloadOne}
-          onFavourite={mode === "client" ? toggleFavourite : undefined}
+          onFavourite={mode === "client" && !selSent ? toggleFavourite : undefined}
+          favouriteLabel={selLimit ? "selection" : "favourites"}
           onCover={
             mode === "staff"
               ? async (f) => {
@@ -619,6 +743,45 @@ export default function DeliveryGallery({
       )}
 
       {upload && <UploadDialog projectId={d.project_id} add={upload} onClose={() => setUpload(null)} />}
+
+      {mode === "guest" && <StudioFooter title={d.title} />}
+
+      {selEdit && (
+        <Dialog onClose={() => setSelEdit(null)} labelledBy="sel-title">
+          <h3 id="sel-title">Album selection</h3>
+          <p className="ux-muted" style={{ marginTop: 8 }}>
+            Ask the client to choose photos, for example for the printed album. They tap ♥ on each one, then send their choice. You get an email with the file names.
+          </p>
+          <form onSubmit={saveSelection}>
+            <label className="ux-tl-check" style={{ marginTop: 16 }}>
+              <input type="checkbox" checked={selEdit.on} onChange={(e) => setSelEdit({ ...selEdit, on: e.target.checked })} />
+              The client chooses photos
+            </label>
+            {selEdit.on && (
+              <div className="ux-sel-fields">
+                <label className="ux-field">
+                  <span>How many</span>
+                  <input className="ux-input" type="number" min={1} max={3000} value={selEdit.limit} onChange={(e) => setSelEdit({ ...selEdit, limit: e.target.value })} data-field="selection-limit" />
+                </label>
+                <label className="ux-field">
+                  <span>For the…</span>
+                  <input className="ux-input" maxLength={80} value={selEdit.label} onChange={(e) => setSelEdit({ ...selEdit, label: e.target.value })} placeholder="printed album" />
+                </label>
+              </div>
+            )}
+            {d.selection_submitted_at && (
+              <p style={{ marginTop: 14 }}>
+                Sent by the client on {fmtDate(d.selection_submitted_at)}.{" "}
+                <button type="button" className="ux-textbtn" onClick={reopenSelection} disabled={busy === "selsave"}>Let them change it</button>
+              </p>
+            )}
+            <div className="ux-dialog-actions">
+              <button type="button" className="ux-btn ux-btn--secondary" onClick={() => setSelEdit(null)}>Cancel</button>
+              <button type="submit" className="ux-btn ux-btn--primary" disabled={busy === "selsave"}>Save</button>
+            </div>
+          </form>
+        </Dialog>
+      )}
 
       {renaming !== null && (
         <Dialog onClose={() => setRenaming(null)} labelledBy="rg-title">
@@ -741,6 +904,7 @@ function Lightbox({
   onCover,
   onAlbumCover,
   albumName,
+  favouriteLabel = "favourites",
 }: {
   files: DeliveryFileView[];
   index: number;
@@ -748,11 +912,12 @@ function Lightbox({
   onClose: () => void;
   mode: Mode;
   canDownload: boolean;
-  onDownload: (f: DeliveryFileView) => void;
+  onDownload: (f: DeliveryFileView, size?: "full" | "web") => void;
   onFavourite?: (f: DeliveryFileView) => void;
   onCover?: (f: DeliveryFileView) => void;
   onAlbumCover?: (f: DeliveryFileView) => void;
   albumName?: string;
+  favouriteLabel?: "favourites" | "selection";
 }) {
   const f = files[index];
   const [playing, setPlaying] = useState(false);
@@ -829,7 +994,7 @@ function Lightbox({
           )}
           {onFavourite && (
             <button type="button" className={f.favourite ? "is-on" : ""} aria-pressed={!!f.favourite} onClick={() => onFavourite(f)}>
-              ♥ {f.favourite ? "Favourite" : "Add to favourites"}
+              ♥ {favouriteLabel === "selection" ? (f.favourite ? "In your selection" : "Add to selection") : f.favourite ? "Favourite" : "Add to favourites"}
             </button>
           )}
           {onAlbumCover && f.kind === "image" && (
@@ -838,7 +1003,10 @@ function Lightbox({
           {onCover && f.kind === "image" && (
             <button type="button" onClick={() => onCover(f)} data-action="set-gallery-cover">{onAlbumCover ? "Gallery cover" : "Set as cover"}</button>
           )}
-          {canDownload && <button type="button" onClick={() => onDownload(f)}>Download</button>}
+          {canDownload && <button type="button" onClick={() => onDownload(f)} title="Full resolution">Download</button>}
+          {canDownload && f.kind === "image" && f.preview_url && f.preview_url !== f.thumb_url && (
+            <button type="button" onClick={() => onDownload(f, "web")} title="Smaller copy for WhatsApp and Instagram" data-action="download-web">Web size</button>
+          )}
           <button type="button" onClick={onClose} aria-label="Close">✕</button>
         </span>
       </div>
@@ -1050,5 +1218,30 @@ function AlbumOrganiser({
         </Dialog>
       )}
     </section>
+  );
+}
+
+// ── Studio footer on shared galleries ───────────────────────────────────────
+// Guests at an event are the studio's next clients: say who made the gallery
+// and give them one tap to ask about their own event.
+function StudioFooter({ title }: { title: string }) {
+  const phone = SCH_BRAND.phone.replace(/[^0-9]/g, "");
+  const msg = `Hello Synergy, I've just seen the photos from "${title}" and I'd like to ask about my own event.`;
+  return (
+    <footer className="ux-gal-studio" data-section="studio-footer">
+      <div>
+        <p className="ux-gal-kicker">Photos and films by</p>
+        <p className="ux-gal-studio-name">Synergy Capture Films</p>
+        <p className="ux-muted">Weddings, introductions, birthdays and corporate events, photographed and filmed in Uganda.</p>
+      </div>
+      <div className="ux-gal-studio-actions">
+        <a className="ux-btn ux-btn--primary" href={`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`} target="_blank" rel="noopener noreferrer" data-action="book-whatsapp">
+          Book your event on WhatsApp
+        </a>
+        <a className="ux-btn ux-btn--secondary" href={`https://${SCH_BRAND.website}`} target="_blank" rel="noopener noreferrer">
+          See our work
+        </a>
+      </div>
+    </footer>
   );
 }

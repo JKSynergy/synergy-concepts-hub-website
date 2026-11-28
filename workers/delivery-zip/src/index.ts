@@ -38,7 +38,7 @@ function b64urlToBytes(s: string): Uint8Array {
 }
 
 type Claim = { p: string; d: string; m: string | null };
-const SELECTION = /^(all|a-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+const SELECTION = /^(all|sel|a-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 type Verified = { ok: true; claim: Claim } | { ok: false; reason: "no_secret" | "malformed" | "signature" | "expired" };
 
 async function verifyToken(token: string, secret: string): Promise<Verified> {

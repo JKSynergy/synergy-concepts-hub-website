@@ -9,10 +9,10 @@ import { isUuid } from "../security/access.ts";
 export const ZIP_TOKEN_TTL_MS = 15 * 60 * 1000;
 const CONTEXT = "sch-delivery-zip-v1\0";
 
-/** m: which zip list to use ("all", or "a-<album id>"); absent means the delivery's manifest.json. */
+/** m: which zip list to use ("all", "sel" for the client's selection, or "a-<album id>"); absent means the delivery's manifest.json. */
 export type ZipToken = { v: 1; p: string; d: string; exp: number; m?: string };
 
-export const ZIP_SELECTION = /^(all|a-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+export const ZIP_SELECTION = /^(all|sel|a-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 
 const sign = (encoded: string, secret: string) =>
   createHmac("sha256", secret).update(CONTEXT).update(encoded).digest();

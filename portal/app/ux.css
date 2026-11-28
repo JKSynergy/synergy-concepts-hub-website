@@ -966,3 +966,13 @@ html[data-theme="dark"] .ux-dialog--full { box-shadow: none; }
 @keyframes ux-cover-in { from { opacity: .4; } to { opacity: 1; } }
 .ux-gal-covername { position: absolute; left: 0; bottom: 0; padding: 10px 18px; background: rgba(0,0,0,.55); color: #fff; font: 600 clamp(16px, 2vw, 22px)/1.2 var(--ux-f-display); letter-spacing: -.01em; }
 .ux-gal-rename { margin-left: 14px; font: 500 14px var(--ux-f-body); vertical-align: middle; }
+
+/* Album selection, staff selection dialog, studio footer on shared galleries */
+.ux-gal-sel { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
+.ux-gal-selcount { font-weight: 600; color: var(--ux-strong); white-space: nowrap; }
+.ux-sel-fields { display: grid; grid-template-columns: 120px 1fr; gap: 12px; margin-top: 12px; }
+@media (max-width: 480px) { .ux-sel-fields { grid-template-columns: 1fr; } }
+.ux-gal-studio { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 20px 32px; margin-top: 56px; padding: 28px 0 8px; border-top: 2px solid var(--ux-orange); }
+.ux-gal-studio > div:first-child { max-width: 520px; }
+.ux-gal-studio-name { font: 600 26px/1.15 var(--ux-f-display); color: var(--ux-strong); letter-spacing: -.01em; margin: 4px 0 6px; }
+.ux-gal-studio-actions { display: flex; flex-wrap: wrap; gap: 10px; }

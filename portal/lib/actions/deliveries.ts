@@ -51,6 +51,8 @@ import {
 import { createZipToken } from "@/lib/delivery/zip-token";
 import { purgeDeliveryStorage } from "@/lib/delivery/purge";
 import { getPortalBaseUrl } from "@/lib/portal-url";
+import { sendEmail } from "@/lib/email/notify";
+import { SCH_BRAND } from "@/lib/pdf/invoice-doc";
 import { shareSecret, shareToken } from "@/lib/delivery/share-token";
 import { commonFolder, setOf } from "@/lib/delivery/gallery";
 
@@ -688,7 +690,18 @@ async function clientAllowed(userId: string, role: string | null): Promise<boole
   return access.ok;
 }
 
-export async function getDeliveryFileLink(fileId: string, opts: { inline?: boolean } = {}): Promise<Result<{ url: string }>> {
+/** First time the client downloads anything from a delivery (for staff). Best effort. */
+async function noteClientDownload(role: string | null | undefined, deliveryId: string) {
+  if (role !== "client") return;
+  try {
+    await createAdminClient().from("deliveries").update({ client_downloaded_at: new Date().toISOString() }).eq("id", deliveryId).is("client_downloaded_at", null);
+  } catch {
+    /* before migration 047 the column does not exist */
+  }
+}
+
+/** web: the 2048 px copy (good for WhatsApp and Instagram) instead of the original. */
+export async function getDeliveryFileLink(fileId: string, opts: { inline?: boolean; size?: "full" | "web" } = {}): Promise<Result<{ url: string }>> {
   const { supabase, user, role } = await session();
   if (!user) return { error: "Unauthorized" };
   if (!isUuid(fileId)) return { error: "File not found" };
@@ -700,22 +713,32 @@ export async function getDeliveryFileLink(fileId: string, opts: { inline?: boole
   // while the delivery is published and unexpired.
   const { data: f } = await supabase
     .from("delivery_files")
-    .select("id, delivery_id, project_id, relative_path, object_key, status")
+    .select("id, delivery_id, project_id, relative_path, object_key, preview_key, status")
     .eq("id", fileId)
     .maybeSingle();
   if (!f || f.status !== "ready") return { error: "File not found" };
   if (f.object_key !== deliveryObjectKey(f.project_id, f.delivery_id, f.id)) return { error: "File not found" };
   if (!(await downloadsAllowed(supabase, f.delivery_id))) return { error: LOCKED };
 
-  const url = presignUrl(cfg, "GET", f.object_key, {
+  let key = f.object_key;
+  let name = f.relative_path;
+  if (opts.size === "web") {
+    if (!f.preview_key || f.preview_key !== deliveryPreviewKey(f.project_id, f.delivery_id, f.id)) return { error: "No web-size copy of this file" };
+    key = f.preview_key;
+    name = f.relative_path.replace(/\.[^./]+$/, "") + " (web).jpg";
+  }
+  const url = presignUrl(cfg, "GET", key, {
     expiresIn: DOWNLOAD_LINK_SECONDS,
-    query: { "response-content-disposition": attachmentDisposition(f.relative_path, opts.inline === true) },
+    query: { "response-content-disposition": attachmentDisposition(name, opts.inline === true) },
   });
+  if (!opts.inline) await noteClientDownload(role, f.delivery_id);
   return { url };
 }
 
-/** Zip links for everything in a delivery, or for one album (albumId). */
+/** Zip links for everything in a delivery, one album (albumId), or (staff) the client's selection ("selection"). */
 export async function getDeliveryZipLink(deliveryId: string, albumId?: string | null): Promise<Result<{ urls: string[] }>> {
+  const wantsSelection = albumId === "selection";
+  if (wantsSelection) albumId = null;
   const { supabase, user, role } = await session();
   if (!user) return { error: "Unauthorized" };
   if (!isUuid(deliveryId) || (albumId != null && !isUuid(albumId))) return { error: "Delivery not found" };
@@ -738,6 +761,14 @@ export async function getDeliveryZipLink(deliveryId: string, albumId?: string | 
   // The list of files to zip is written now, from the caller's own view of the
   // delivery (row-level security), so it always matches what they can see.
   let albumName: string | null = null;
+  let only: Set<string> | null = null;
+  if (wantsSelection) {
+    if (!isOperationalStaff(role)) return { error: "Delivery not found" };
+    const { data: favs } = await supabase.from("delivery_favourites").select("file_id").eq("delivery_id", deliveryId).limit(5000);
+    only = new Set((favs ?? []).map((f) => f.file_id));
+    if (only.size === 0) return { error: "The client has not chosen any photos yet" };
+    albumName = "Client selection";
+  }
   if (albumId) {
     const { data: album } = await supabase.from("delivery_albums").select("id, name").eq("id", albumId).eq("delivery_id", deliveryId).maybeSingle();
     if (!album) return { error: "Album not found" };
@@ -749,11 +780,11 @@ export async function getDeliveryZipLink(deliveryId: string, albumId?: string | 
     if (albumId) q = q.eq("album_id", albumId);
     const { data } = await q.order("relative_path").range(from, from + 999);
     if (!data || data.length === 0) break;
-    files.push(...data);
+    files.push(...(only ? data.filter((f) => only!.has(f.id)) : data));
     if (data.length < 1000) break;
   }
   if (files.length === 0) return { error: "There is nothing to download here yet" };
-  const selection = albumId ? `a-${albumId}` : "all";
+  const selection = wantsSelection ? "sel" : albumId ? `a-${albumId}` : "all";
   const manifest = {
     v: 1,
     delivery_id: deliveryId,
@@ -775,6 +806,7 @@ export async function getDeliveryZipLink(deliveryId: string, albumId?: string | 
   // files one Worker request may read).
   const token = createZipToken(d.project_id, d.id, secret, Date.now(), selection);
   const parts = zipPartCount(files.length);
+  await noteClientDownload(role, deliveryId);
   return { urls: Array.from({ length: parts }, (_, i) => `${base}/zip/${token}/${i + 1}`) };
 }
 
@@ -811,7 +843,13 @@ export async function setFavourite(deliveryId: string, fileId: string, on: boole
   const res = on
     ? await supabase.from("delivery_favourites").upsert({ user_id: user.id, file_id: fileId, delivery_id: deliveryId }, { onConflict: "user_id,file_id", ignoreDuplicates: true })
     : await supabase.from("delivery_favourites").delete().eq("user_id", user.id).eq("file_id", fileId);
-  if (res.error) return { error: "Could not save your favourite" };
+  if (res.error) {
+    // The database refuses hearts over the selection limit, or after it was sent.
+    const { data: d } = await supabase.from("deliveries").select("selection_limit, selection_submitted_at").eq("id", deliveryId).maybeSingle();
+    if (d?.selection_submitted_at) return { error: "Your selection has been sent. Contact us if you need to change it." };
+    if (d?.selection_limit) return { error: `You can choose up to ${d.selection_limit} photos. Remove one to add another.` };
+    return { error: "Could not save your favourite" };
+  }
   return {};
 }
 
@@ -993,4 +1031,81 @@ export async function setAlbumCover(deliveryId: string, albumId: string, fileId:
   if (!data?.length) return { error: "Album not found" };
   revalidateProject(ctx.delivery.project_id, deliveryId);
   return {};
+}
+
+// ── Album selection (proofing) ──────────────────────────────────────────────
+
+const cleanLabel = (v: unknown) => {
+  const t = typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "";
+  return t.length >= 1 && t.length <= 80 ? t : null;
+};
+const esc = (t: string) => t.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+/** Staff: ask the client to choose up to `limit` photos (for example 60 for the printed album), or switch it off (null). */
+export async function setDeliverySelection(deliveryId: string, limit: number | null, label?: string): Promise<Result> {
+  const ctx = await staffDelivery(deliveryId);
+  if ("error" in ctx) return { error: ctx.error };
+  if (limit !== null && (!Number.isInteger(limit) || limit < 1 || limit > 3000)) return { error: "Choose a number from 1 to 3,000" };
+  const name = limit === null ? null : cleanLabel(label) ?? "album";
+  const { error } = await ctx.admin
+    .from("deliveries")
+    .update({ selection_limit: limit, selection_label: name, ...(limit === null ? { selection_submitted_at: null } : {}) })
+    .eq("id", deliveryId);
+  if (error) return { error: "Could not save (has migration 047 been run?)" };
+  revalidateProject(ctx.delivery.project_id, deliveryId);
+  return {};
+}
+
+/** Staff: let the client change a selection they already sent. */
+export async function reopenDeliverySelection(deliveryId: string): Promise<Result> {
+  const ctx = await staffDelivery(deliveryId);
+  if ("error" in ctx) return { error: ctx.error };
+  const { error } = await ctx.admin.from("deliveries").update({ selection_submitted_at: null }).eq("id", deliveryId);
+  if (error) return { error: "Could not reopen the selection" };
+  revalidateProject(ctx.delivery.project_id, deliveryId);
+  return {};
+}
+
+/** Client: send their chosen photos to the studio. Freezes the choice until staff reopen it. */
+export async function submitDeliverySelection(deliveryId: string): Promise<Result<{ count: number; emailed: boolean }>> {
+  const { supabase, user, role } = await session();
+  if (!user) return { error: "Unauthorized" };
+  if (!isUuid(deliveryId)) return { error: "Delivery not found" };
+  if (!(await clientAllowed(user.id, role))) return { error: "Access to this service is currently suspended" };
+  // The client's own session proves they can see this delivery.
+  const { data: d } = await supabase
+    .from("deliveries")
+    .select("id, project_id, title, status, selection_limit, selection_label, selection_submitted_at")
+    .eq("id", deliveryId)
+    .maybeSingle();
+  if (!d || d.status !== "ready") return { error: "Delivery not found" };
+  if (!d.selection_limit) return { error: "There is no selection to send for this gallery" };
+  if (d.selection_submitted_at) return { error: "Your selection has already been sent" };
+  const { data: favs } = await supabase.from("delivery_favourites").select("file_id").eq("delivery_id", deliveryId).eq("user_id", user.id);
+  const ids = (favs ?? []).map((f) => f.file_id);
+  if (ids.length === 0) return { error: "Choose your photos first: tap the heart on each one" };
+
+  const admin = createAdminClient();
+  const { data: done } = await admin
+    .from("deliveries")
+    .update({ selection_submitted_at: new Date().toISOString() })
+    .eq("id", deliveryId)
+    .is("selection_submitted_at", null)
+    .select("id");
+  if (!done?.length) return { error: "Your selection has already been sent" };
+
+  // Tell the studio, with the file names (best effort; the selection is saved either way).
+  const { data: files } = await admin.from("delivery_files").select("relative_path").in("id", ids).order("relative_path");
+  const { data: who } = await admin.from("profiles").select("full_name, email").eq("id", user.id).maybeSingle();
+  const names = (files ?? []).map((f) => f.relative_path.split("/").pop()!.replace(/\.[^.]+$/, ""));
+  const link = `${getPortalBaseUrl()}/admin/projects/${d.project_id}/gallery/${d.id}`;
+  const mail = await sendEmail({
+    to: SCH_BRAND.email,
+    subject: `${who?.full_name || who?.email || "A client"} sent ${ids.length} photos for the ${d.selection_label ?? "album"} (${d.title})`,
+    html: `<p><b>${esc(who?.full_name || who?.email || "The client")}</b> chose <b>${ids.length} of ${d.selection_limit}</b> photos for the ${esc(d.selection_label ?? "album")} from <b>${esc(d.title)}</b>.</p>
+<p>File names:</p><p style="font-family:monospace">${esc(names.join(", "))}</p>
+<p><a href="${link}">Open the gallery</a> to download the selection.</p>`,
+  });
+  revalidateProject(d.project_id, deliveryId);
+  return { count: ids.length, emailed: mail.status === "sent" };
 }

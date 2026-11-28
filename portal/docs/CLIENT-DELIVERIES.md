@@ -68,6 +68,27 @@ upload, photo grid, single download and Download all.
   the staff gallery says so and offers **Link to this project** (finance or
   admin).
 
+## Paying from the gallery, album selection, view counts, web-size downloads (migration 047)
+
+- **Pay from the gallery.** A locked gallery's pay button starts the same
+  Paystack payment as the invoice page, then Paystack returns the client to the
+  gallery (`?paid=<invoice id>`). The page re-checks every 3 seconds (up to
+  90 seconds) until the webhook has recorded the payment and downloads open.
+  Paystack may only return to a gallery or page of that invoice's own project.
+- **Album selection.** Staff choose **Selection**, set how many photos (for example
+  60) and what for ("printed album"). The client's hearts become their choice,
+  capped at that number by the database. **Send my selection** freezes it and
+  emails the file names to the studio address; staff can **Let them change it**.
+  Staff can **Download selection** (a zip of the chosen originals).
+- **View counts.** Client visits (reloads within 10 minutes count once) and
+  every share-link opening are counted per day; the staff note shows them and
+  when the client first downloaded anything.
+- **Web size.** In the viewer, **Web size** downloads the 2048 px copy (good for
+  WhatsApp and Instagram); **Download** is always the original.
+- **Studio footer** on shared galleries: "Book your event on WhatsApp" (the
+  business number) and a link to the website.
+- The Worker must be redeployed for selection zips (selection `sel`).
+
 ## How it is built
 
 | Piece | File |

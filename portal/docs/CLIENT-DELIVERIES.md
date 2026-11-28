@@ -89,6 +89,22 @@ upload, photo grid, single download and Download all.
   business number) and a link to the website.
 - The Worker must be redeployed for selection zips (selection `sel`).
 
+## Client messages (migration 048)
+
+- **Gallery ready.** Publishing a gallery emails the client a link (once). The
+  staff gallery shows "Client emailed <date>", with **Email again** and
+  **WhatsApp message** (a ready-written message to the client's phone number on
+  their profile, sent by you from your own WhatsApp).
+- **Closing reminders.** The daily job emails the client 7 days and 1 day before
+  a gallery closes. In the last 7 days the client also sees the closing date and
+  **Ask for more time**, which emails the studio; the staff gallery then offers
+  **Extend 30 days**. Extending restarts the reminders.
+- **Review request.** When `GOOGLE_REVIEW_URL` is set (your Google review link,
+  starting with https://), the daily job asks the client for a review 3 days
+  after their first download, once per gallery. Unset: no review emails.
+- All of these need email set up (`RESEND_API_KEY`); without it nothing is sent
+  and the staff gallery says so.
+
 ## How it is built
 
 | Piece | File |

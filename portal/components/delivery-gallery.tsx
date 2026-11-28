@@ -18,8 +18,12 @@ import {
   moveFilesToAlbum,
   renameAlbum,
   getShareLink,
+  extendDelivery,
+  galleryWhatsAppLink,
+  notifyDeliveryClient,
   renameDelivery,
   reopenDeliverySelection,
+  requestMoreTime,
   resetShareLink,
   setDeliverySelection,
   submitDeliverySelection,
@@ -162,6 +166,8 @@ export default function DeliveryGallery({
   const [upload, setUpload] = useState<AddTarget | null>(null);
 
   const lock = d.lock;
+  const daysLeft = d.expires_at ? Math.ceil((new Date(d.expires_at).getTime() - Date.now()) / 86_400_000) : Infinity;
+  const closingSoon = d.status === "ready" && d.is_visible_to_client && daysLeft > 0 && daysLeft <= 7;
   const canDownload = mode !== "guest" && lock.canDownload;
   const locked = mode === "client" && !lock.canDownload;
   const canUpload = mode === "staff" && d.status === "ready";
@@ -228,6 +234,52 @@ export default function DeliveryGallery({
     if (res.error) toast(res.error, "error");
     else {
       toast(unlock ? "Downloads allowed" : "Downloads locked");
+      router.refresh();
+    }
+  }
+
+  async function askForTime() {
+    setBusy("time");
+    const res = await requestMoreTime(d.id);
+    setBusy(null);
+    if (res.error) toast(res.error, "error");
+    else {
+      toast("Thank you. We've been told and will be in touch.");
+      router.refresh();
+    }
+  }
+
+  async function emailClient() {
+    setBusy("notify");
+    const res = await notifyDeliveryClient(d.id);
+    setBusy(null);
+    if (res.error) return toast(res.error, "error");
+    const text = {
+      sent: "Email sent to the client.",
+      skipped: "Email isn't set up in the portal. Use the WhatsApp message instead.",
+      failed: "The email failed. Try again, or use the WhatsApp message.",
+      no_email: "The client has no email address on file. Use the WhatsApp message instead.",
+    } as Record<string, string>;
+    toast(text[res.emailed ?? ""] ?? "Done", res.emailed === "sent" ? undefined : "error");
+    router.refresh();
+  }
+
+  async function whatsappClient() {
+    setBusy("wa");
+    const res = await galleryWhatsAppLink(d.id);
+    setBusy(null);
+    if (res.error) return toast(res.error, "error");
+    if (!res.url) return toast("The client has no phone number on file. Add one to their profile first.", "error");
+    window.open(res.url, "_blank", "noopener,noreferrer");
+  }
+
+  async function extend30() {
+    setBusy("extend");
+    const res = await extendDelivery(d.project_id, d.id, 30);
+    setBusy(null);
+    if (res.error) toast(res.error, "error");
+    else {
+      toast("Extended by 30 days");
       router.refresh();
     }
   }
@@ -381,6 +433,20 @@ export default function DeliveryGallery({
       </header>
 
       {mode === "client" && <PaymentReturn lock={lock} />}
+      {mode === "client" && closingSoon && (
+        <div className="ux-gal-note ux-gal-sel" role="note" data-note="closing-soon">
+          {d.more_time_requested_at ? (
+            <span>You asked for more time on {fmtDate(d.more_time_requested_at)}. We&apos;ll be in touch. The gallery currently closes on <b>{fmtDate(d.expires_at!)}</b>.</span>
+          ) : (
+            <>
+              <span>This gallery closes on <b>{fmtDate(d.expires_at!)}</b>{daysLeft <= 1 ? " (tomorrow)" : ` (in ${daysLeft} days)`}. Please download your files before then.</span>
+              <button type="button" className="ux-btn ux-btn--secondary" onClick={askForTime} disabled={busy === "time"} data-action="ask-more-time">
+                {busy === "time" ? "Sending…" : "Ask for more time"}
+              </button>
+            </>
+          )}
+        </div>
+      )}
       {mode === "client" && selLimit && (
         <div className={`ux-gal-note ux-gal-sel${selSent ? " ux-gal-note--ok" : ""}`} role="note" data-note="selection">
           {selSent ? (
@@ -442,6 +508,29 @@ export default function DeliveryGallery({
                 <button type="button" className="ux-textbtn" onClick={copyFavouriteNames}>Copy file names</button>
               </>
             )
+          )}
+          {d.is_visible_to_client && d.status === "ready" && (
+            <>
+              <br />
+              {d.client_notified_at ? <>Client emailed {fmtShort(d.client_notified_at)}. </> : <>Client not emailed yet. </>}
+              <button type="button" className="ux-textbtn" onClick={emailClient} disabled={busy === "notify"} data-action="email-client">
+                {busy === "notify" ? "Sending…" : d.client_notified_at ? "Email again" : "Email the client"}
+              </button>
+              {" · "}
+              <button type="button" className="ux-textbtn" onClick={whatsappClient} disabled={busy === "wa"} data-action="whatsapp-client">
+                WhatsApp message
+              </button>
+            </>
+          )}
+          {d.more_time_requested_at && (
+            <>
+              <br />
+              <b>The client asked for more time</b> {fmtShort(d.more_time_requested_at) === "today" ? "today" : `on ${fmtShort(d.more_time_requested_at)}`}
+              {d.expires_at && <> (closes {fmtShort(d.expires_at)})</>}.{" "}
+              <button type="button" className="ux-textbtn" onClick={extend30} disabled={busy === "extend"} data-action="extend-30">
+                {busy === "extend" ? "Extending…" : "Extend 30 days"}
+              </button>
+            </>
           )}
           {d.views && d.is_visible_to_client && (
             <>

@@ -26,10 +26,16 @@ const FILE_COLS =
 // Columns from migration 047; read separately so galleries still open before it is run.
 const SELECTION_COLS = "selection_limit, selection_label, selection_submitted_at, client_downloaded_at";
 
+// Columns from migration 048 (client messages), read the same way.
+const MESSAGE_COLS = "client_notified_at, more_time_requested_at";
+
 async function selectionOf(supabase: Supa, deliveryId: string) {
   const { data, error } = await supabase.from("deliveries").select(SELECTION_COLS).eq("id", deliveryId).maybeSingle();
-  if (error || !data) return {};
-  return data as { selection_limit: number | null; selection_label: string | null; selection_submitted_at: string | null; client_downloaded_at: string | null };
+  const { data: msg, error: msgError } = await supabase.from("deliveries").select(MESSAGE_COLS).eq("id", deliveryId).maybeSingle();
+  return {
+    ...(error || !data ? {} : (data as { selection_limit: number | null; selection_label: string | null; selection_submitted_at: string | null; client_downloaded_at: string | null })),
+    ...(msgError || !msg ? {} : (msg as { client_notified_at: string | null; more_time_requested_at: string | null })),
+  };
 }
 
 /** Count an opening of the gallery (client or share-link guest). Best effort, never blocks the page. */

@@ -1,7 +1,9 @@
 /**
  * GET|POST /api/internal/deliveries/cleanup
  *
- * Daily job (Vercel Cron). Removes from R2 the files of deliveries that have
+ * Daily job (Vercel Cron). Emails clients whose gallery closes in 7 days or
+ * tomorrow, and (when GOOGLE_REVIEW_URL is set) asks for a review a few days
+ * after their first download. Then removes from R2 the files of deliveries that have
  * expired (30 days after publishing, unless extended), uploads abandoned for
  * more than 7 days, and deliveries an administrator deleted. The database
  * records are kept and marked expired.
@@ -14,6 +16,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { r2Config } from "@/lib/delivery/r2";
 import { findDeliveriesToPurge, purgeDeliveryStorage } from "@/lib/delivery/purge";
+import { runDeliveryMessages } from "@/lib/delivery/messages";
 
 export const maxDuration = 60;
 
@@ -31,6 +34,14 @@ async function handler(req: NextRequest) {
   if (!cfg) return NextResponse.json({ ok: true, skipped: "R2 not configured" });
 
   const admin = createAdminClient();
+  // Reminders first, so nobody is told about a gallery that is removed in the same run.
+  let messages: Awaited<ReturnType<typeof runDeliveryMessages>> | { error: string };
+  try {
+    messages = await runDeliveryMessages(admin);
+  } catch (e) {
+    console.error("delivery messages failed", e instanceof Error ? e.message : e);
+    messages = { error: "messages failed" };
+  }
   const due = await findDeliveriesToPurge(admin);
   let purged = 0;
   let objects = 0;
@@ -44,7 +55,7 @@ async function handler(req: NextRequest) {
       failed.push(d.id);
     }
   }
-  return NextResponse.json({ ok: failed.length === 0, purged, objects, failed: failed.length });
+  return NextResponse.json({ ok: failed.length === 0, purged, objects, failed: failed.length, messages });
 }
 
 export { handler as GET, handler as POST };

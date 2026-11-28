@@ -175,6 +175,10 @@ export interface Delivery {
   selection_submitted_at?: string | null;
   /** first time the client downloaded anything */
   client_downloaded_at?: string | null;
+  /** "Your gallery is ready" email sent */
+  client_notified_at?: string | null;
+  /** the client asked the studio for more time */
+  more_time_requested_at?: string | null;
   /** staff: how often the gallery was opened */
   views?: { client: number; guest: number; clientLast: string | null; guestLast: string | null };
   albums?: DeliveryAlbum[];

@@ -52,6 +52,8 @@ import { createZipToken } from "@/lib/delivery/zip-token";
 import { purgeDeliveryStorage } from "@/lib/delivery/purge";
 import { getPortalBaseUrl } from "@/lib/portal-url";
 import { sendEmail } from "@/lib/email/notify";
+import { clientGalleryUrl, galleryReadyWhatsApp, moreTimeRequestEmail, projectClient, sendGalleryReady } from "@/lib/delivery/messages";
+import { projectLock } from "@/lib/delivery/load";
 import { SCH_BRAND } from "@/lib/pdf/invoice-doc";
 import { shareSecret, shareToken } from "@/lib/delivery/share-token";
 import { commonFolder, setOf } from "@/lib/delivery/gallery";
@@ -530,7 +532,7 @@ export async function completeDeliveryFile(
 export async function finishDelivery(
   deliveryId: string,
   input: { publish: boolean }
-): Promise<Result<{ published: boolean }>> {
+): Promise<Result<{ published: boolean } & PublishNotice>> {
   const ctx = await openDeliveryForUpload(deliveryId);
   if ("error" in ctx) return { error: ctx.error as string };
   const { cfg, admin, delivery, s } = ctx;
@@ -621,8 +623,10 @@ export async function finishDelivery(
     });
     published = !error && (data as { changed?: boolean } | null)?.changed === true;
   }
+  let notice: PublishNotice = {};
+  if (published) notice = await notifyOnPublish(deliveryId);
   revalidateProject(delivery.project_id, deliveryId);
-  return { published };
+  return { published, ...notice };
 }
 
 // ── Staff: publish, extend, delete ──────────────────────────────────────────
@@ -640,8 +644,58 @@ export async function setDeliveryVisibility(projectId: string, deliveryId: strin
   const reason = (data as { reason?: string } | null)?.reason;
   if (reason === "not_found") return { error: "Delivery not found" };
   if (reason === "not_ready") return { error: "Finish uploading before publishing" };
+  const notice = visible ? await notifyOnPublish(deliveryId) : {};
   revalidateProject(projectId);
-  return {};
+  return notice;
+}
+
+/** What happened to the "Your gallery is ready" message when publishing. */
+export type PublishNotice = { emailed?: "sent" | "skipped" | "failed" | "no_email" | "already"; whatsapp?: string | null };
+
+/** Email the client the first time a gallery is published (never twice). Never blocks publishing. */
+async function notifyOnPublish(deliveryId: string): Promise<PublishNotice> {
+  try {
+    const admin = createAdminClient();
+    const { data: d, error } = await admin
+      .from("deliveries")
+      .select("id, project_id, title, expires_at, downloads_unlocked, client_notified_at")
+      .eq("id", deliveryId)
+      .maybeSingle();
+    if (error || !d) return {}; // before migration 048
+    if (d.client_notified_at) return { emailed: "already" };
+    const lock = await projectLock(admin, d.project_id);
+    const res = await sendGalleryReady(admin, d, !(lock.cleared || d.downloads_unlocked));
+    return { emailed: res.outcome.status, whatsapp: res.whatsapp };
+  } catch {
+    return {};
+  }
+}
+
+/** Staff: send the "Your gallery is ready" email again, and get the WhatsApp message. */
+export async function notifyDeliveryClient(deliveryId: string): Promise<Result<PublishNotice>> {
+  const ctx = await staffDelivery(deliveryId);
+  if ("error" in ctx) return { error: ctx.error };
+  const { data: d, error } = await ctx.admin
+    .from("deliveries")
+    .select("id, project_id, title, status, is_visible_to_client, expires_at, downloads_unlocked")
+    .eq("id", deliveryId)
+    .maybeSingle();
+  if (error || !d) return { error: "Could not load the gallery (has migration 048 been run?)" };
+  if (d.status !== "ready" || !d.is_visible_to_client) return { error: "Publish the gallery first" };
+  const lock = await projectLock(ctx.admin, d.project_id);
+  const res = await sendGalleryReady(ctx.admin, d, !(lock.cleared || d.downloads_unlocked));
+  revalidateProject(d.project_id, deliveryId);
+  return { emailed: res.outcome.status, whatsapp: res.whatsapp };
+}
+
+/** Staff: the ready-written WhatsApp message for the client (no email sent). */
+export async function galleryWhatsAppLink(deliveryId: string): Promise<Result<{ url: string | null }>> {
+  const ctx = await staffDelivery(deliveryId);
+  if ("error" in ctx) return { error: ctx.error };
+  const { data: d } = await ctx.admin.from("deliveries").select("id, project_id, title").eq("id", deliveryId).maybeSingle();
+  if (!d) return { error: "Delivery not found" };
+  const client = await projectClient(ctx.admin, d.project_id);
+  return { url: client ? galleryReadyWhatsApp({ phone: client.phone, name: client.full_name, title: d.title, url: clientGalleryUrl(d.project_id, d.id) }) : null };
 }
 
 export async function extendDelivery(projectId: string, deliveryId: string, days: number): Promise<Result> {
@@ -651,7 +705,16 @@ export async function extendDelivery(projectId: string, deliveryId: string, days
   const { data, error } = await s.supabase.rpc("extend_delivery", { p_delivery_id: deliveryId, p_project_id: projectId, p_days: days });
   if (error) return { error: "Could not extend this delivery" };
   if ((data as { reason?: string } | null)?.reason) return { error: "Delivery not found or not finished" };
-  revalidateProject(projectId);
+  // A new closing date: the reminders start over, and any request for more time is answered.
+  try {
+    await createAdminClient()
+      .from("deliveries")
+      .update({ expiry_notice_7_at: null, expiry_notice_1_at: null, more_time_requested_at: null })
+      .eq("id", deliveryId);
+  } catch {
+    /* before migration 048 */
+  }
+  revalidateProject(projectId, deliveryId);
   return {};
 }
 
@@ -1108,4 +1171,37 @@ export async function submitDeliverySelection(deliveryId: string): Promise<Resul
   });
   revalidateProject(d.project_id, deliveryId);
   return { count: ids.length, emailed: mail.status === "sent" };
+}
+
+// ── Client: ask for more time ───────────────────────────────────────────────
+
+export async function requestMoreTime(deliveryId: string): Promise<Result> {
+  const { supabase, user, role } = await session();
+  if (!user) return { error: "Unauthorized" };
+  if (!isUuid(deliveryId)) return { error: "Delivery not found" };
+  if (!(await clientAllowed(user.id, role))) return { error: "Access to this service is currently suspended" };
+  // The client's own session proves they can see this delivery.
+  const { data: d } = await supabase.from("deliveries").select("id, project_id, title, status, expires_at").eq("id", deliveryId).maybeSingle();
+  if (!d || d.status !== "ready") return { error: "Delivery not found" };
+  const admin = createAdminClient();
+  const { data: done, error } = await admin
+    .from("deliveries")
+    .update({ more_time_requested_at: new Date().toISOString() })
+    .eq("id", deliveryId)
+    .is("more_time_requested_at", null)
+    .select("id");
+  if (error) return { error: "Could not send your request. Please contact us." };
+  if (!done?.length) return { error: "You have already asked. We'll be in touch." };
+  const { data: who } = await admin.from("profiles").select("full_name, email").eq("id", user.id).maybeSingle();
+  await sendEmail({
+    to: SCH_BRAND.email,
+    ...moreTimeRequestEmail({
+      client: who?.full_name || who?.email || "A client",
+      title: d.title,
+      expiresAt: d.expires_at,
+      adminUrl: `${getPortalBaseUrl()}/admin/projects/${d.project_id}/gallery/${d.id}`,
+    }),
+  });
+  revalidateProject(d.project_id, deliveryId);
+  return {};
 }

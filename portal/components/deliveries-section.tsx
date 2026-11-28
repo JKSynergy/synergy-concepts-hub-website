@@ -27,6 +27,7 @@ import {
 } from "@/lib/delivery/uploader";
 import type { Delivery, DeliveryAlbum } from "@/lib/types";
 import { PayToDownload } from "@/components/pay-to-download";
+import { publishedMessage, type EmailedStatus } from "@/lib/delivery/notice-text";
 import { Dialog } from "@/components/ux/dialog";
 import { useFeedback } from "@/components/ux/feedback";
 import { EmptyState, Section, StatusMark, money, type Tone } from "@/components/ux/primitives";
@@ -137,13 +138,13 @@ function DeliveryRow({
   const count = d.status === "ready" ? d.file_count : d.uploaded_count + d.pending_count;
   const bytes = d.status === "ready" ? d.total_bytes : d.all_bytes;
 
-  async function run(key: string, fn: () => Promise<{ error?: string }>, ok: string) {
+  async function run(key: string, fn: () => Promise<{ error?: string; emailed?: EmailedStatus }>, ok: string) {
     setBusy(key);
     const res = await fn();
     setBusy(null);
     if (res.error) toast(res.error, "error");
     else {
-      toast(ok);
+      toast(key === "publish" && ok === "Delivery published" ? publishedMessage(res.emailed, "Delivery published") : ok);
       router.refresh();
     }
   }
@@ -432,7 +433,7 @@ export function UploadDialog({
       return;
     }
     setPhase("done");
-    toast(fin.published ? "Uploaded and published" : "Uploaded");
+    toast(fin.published ? publishedMessage(fin.emailed, "Uploaded and published") : "Uploaded");
     router.refresh();
   }
 

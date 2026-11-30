@@ -1,4 +1,6 @@
 // Shared look for generated PDFs (invoice, receipt): the SCH design language —
+// (PDFs keep Sora/Inter: Plus Jakarta Sans breaks copy and search of PDF text
+// in the PDF renderer because of its glyph substitutions; the portal UI uses it.)
 // Sora titles, Inter text, navy + restrained orange, hairline rules, square corners.
 import { Font } from "@react-pdf/renderer";
 import { join } from "path";

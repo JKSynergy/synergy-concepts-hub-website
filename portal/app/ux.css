@@ -1,7 +1,7 @@
 /* ═══════════════════════════════════════════════════════════════
    SCH PORTAL: UX DESIGN SYSTEM (admin)
    Same family as the public site: navy, white, stone, restrained
-   orange; Sora titles, Inter interface; sharp geometry, hairlines.
+   orange; Plus Jakarta Sans throughout; sharp geometry, hairlines.
    Everything is scoped under .ux so legacy screens are unaffected.
    ═══════════════════════════════════════════════════════════════ */
 .ux {
@@ -34,8 +34,8 @@
   --ux-warning-bg: #FFFBEB; --ux-warning-line: #FDE68A;
   --ux-info-bg: #EFF6FF;    --ux-info-line: #BFDBFE;
   --ux-side-w: 232px;
-  --ux-f-display: "Sora", "Inter", system-ui, sans-serif;
-  --ux-f-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --ux-f-display: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --ux-f-body: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --ux-f-mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
   --ux-dot: rgba(11, 15, 25, .09);       /* Operations canvas grid */
 
@@ -555,7 +555,7 @@ textarea.ux-input { min-height: 84px; resize: vertical; }
 .ux .ux-agr-standing { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--ux-line); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ux-muted); }
 .ux .ux-agr-detail-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; padding-bottom: 20px; border-bottom: 1px solid var(--ux-line-strong); }
 .ux .ux-agr-detail-title { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.ux .ux-agr-detail-title h3 { margin: 0; font-family: "Sora", sans-serif; font-size: 20px; font-weight: 650; color: var(--ux-ink); }
+.ux .ux-agr-detail-title h3 { margin: 0; font-family: var(--ux-f-display); font-size: 20px; font-weight: 650; color: var(--ux-ink); }
 .ux .ux-agr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ux .ux-agr-terms { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px 28px; padding: 20px 0; }
 .ux .ux-agr-tl { display: block; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ux-muted); margin-bottom: 4px; }
@@ -563,7 +563,7 @@ textarea.ux-input { min-height: 84px; resize: vertical; }
 .ux .ux-agr-tv--flat { text-transform: none; font-weight: 500; }
 .ux .ux-agr-sec { padding: 22px 0; border-top: 1px solid var(--ux-line); }
 .ux .ux-agr-sec-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
-.ux .ux-agr-sec-title { margin: 0; font-family: "Sora", sans-serif; font-size: 15px; font-weight: 650; color: var(--ux-ink); }
+.ux .ux-agr-sec-title { margin: 0; font-family: var(--ux-f-display); font-size: 15px; font-weight: 650; color: var(--ux-ink); }
 .ux .ux-agr-notes { margin: 0; font-size: 13px; color: var(--ux-ink); white-space: pre-wrap; max-width: 640px; }
 .ux .ux-agr-empty { margin: 0; padding: 12px 0; font-size: 13px; color: var(--ux-muted); }
 .ux .ux-agr-rows { border-top: 1px solid var(--ux-line); }
@@ -586,7 +586,7 @@ textarea.ux-input { min-height: 84px; resize: vertical; }
 .ux .ux-ops-sec { padding: 26px 0; border-top: 1px solid var(--ux-line); }
 .ux .ux-ops-sec--first { border-top: 0; padding-top: 8px; }
 .ux .ux-ops-sec-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; margin-bottom: 16px; }
-.ux .ux-ops-sec-title { margin: 0; font-family: "Sora", sans-serif; font-size: 12px; font-weight: 650; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ux-ink); }
+.ux .ux-ops-sec-title { margin: 0; font-family: var(--ux-f-display); font-size: 12px; font-weight: 650; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ux-ink); }
 .ux .ux-ops-sub-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
 .ux .ux-ops-sub-head h3 { margin: 0; font-size: 13.5px; font-weight: 650; color: var(--ux-ink); }
 .ux .ux-ops-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 56px; }
@@ -1063,3 +1063,6 @@ html[data-theme="dark"] .ux-dialog--full { box-shadow: none; }
   .ux-gal-layouts button:first-child { border-top: 0; }
 }
 .ux-gal-edit-actions { display: flex; gap: 10px; justify-content: flex-end; }
+
+/* Plus Jakarta Sans: keep plain hyphens in invoice numbers and dates (no contextual dash swap). */
+.ux, .ux input, .ux textarea, .ux select, .ux button { font-feature-settings: "calt" 0; }

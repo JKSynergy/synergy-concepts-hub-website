@@ -1,5 +1,5 @@
-/* Typography: the SCH system is Sora (titles) and Inter (interface). Nothing else. */
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@600;700&display=swap");
+/* Typography: the portal uses Plus Jakarta Sans throughout (as on the Academy). PDF invoices keep Sora/Inter; see lib/pdf/pdf-theme.ts. */
+@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap");
 
 @tailwind base;
 @tailwind components;
@@ -8,7 +8,9 @@
 /* Application styles live in app/ux.css (scoped under .ux). */
 body {
   margin: 0;
-  font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  /* Plus Jakarta Sans swaps a hyphen between digits for a longer dash ("SCH-2026–0008"); keep plain hyphens. */
+  font-feature-settings: "calt" 0;
+  font-family: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   background: #f4f3f0;
   color: #161b26;
 }

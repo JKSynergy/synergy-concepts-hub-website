@@ -1045,3 +1045,21 @@ html[data-theme="dark"] .ux-dialog--full { box-shadow: none; }
 .ux-install-x { flex: none; width: 32px; height: 32px; border: 0; border-radius: 0; background: none; color: inherit; font-size: 20px; cursor: pointer; opacity: .6; }
 .ux-install-x:hover { opacity: 1; }
 .ux-share-end .ux-input { flex: none; }
+
+/* Gallery name and layout: inline panel with live preview */
+.ux-gal-edit { display: grid; gap: 14px; margin-bottom: 20px; padding: 18px 0 20px; border-top: 2px solid var(--ux-orange); border-bottom: 1px solid var(--ux-line); }
+.ux-gal-edit-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
+.ux-gal-edit-head h3 { font: 600 18px/1.2 var(--ux-f-display); color: var(--ux-strong); margin: 0; }
+.ux-gal-edit-head .ux-muted { font-size: 13px; }
+.ux-gal-layouts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; border: 1px solid var(--ux-line); }
+.ux-gal-layouts button { display: grid; gap: 4px; text-align: left; padding: 12px 14px; background: none; border: 0; border-left: 1px solid var(--ux-line); border-radius: 0; color: var(--ux-text); cursor: pointer; font: inherit; }
+.ux-gal-layouts button:first-child { border-left: 0; }
+.ux-gal-layouts button span { font-size: 13px; color: var(--ux-muted); }
+.ux-gal-layouts button.is-on { background: var(--ux-surface-2, rgba(255,255,255,.05)); box-shadow: inset 0 -3px 0 var(--ux-orange); }
+.ux-gal-layouts button.is-on b { color: var(--ux-strong); }
+@media (max-width: 640px) {
+  .ux-gal-layouts { grid-template-columns: 1fr; }
+  .ux-gal-layouts button { border-left: 0; border-top: 1px solid var(--ux-line); }
+  .ux-gal-layouts button:first-child { border-top: 0; }
+}
+.ux-gal-edit-actions { display: flex; gap: 10px; justify-content: flex-end; }

@@ -186,7 +186,9 @@ export default function DeliveryGallery({
 
   const [viewer, setViewer] = useState<{ list: DeliveryFileView[]; index: number; album?: DeliveryAlbum } | null>(null);
   const [details, setDetails] = useState<{ title: string; cover: "full" | "split" | "title"; guests: boolean } | null>(null);
-  const coverStyle = d.cover_style ?? "full";
+  // While staff edit the name and layout, the page shows the unsaved choice (live preview).
+  const coverStyle = details?.cover ?? d.cover_style ?? "full";
+  const shownTitle = details?.title.trim() || d.title;
   const guestCanDownload = mode === "guest" && !!d.guest_downloads && !!shareToken;
   const [selEdit, setSelEdit] = useState<{ on: boolean; limit: string; label: string } | null>(null);
   const [arranging, setArranging] = useState(false);
@@ -313,7 +315,7 @@ export default function DeliveryGallery({
     setBusy("details");
     const steps: Promise<{ error?: string }>[] = [];
     if (details.title.trim() !== d.title) steps.push(renameDelivery(d.id, details.title));
-    if (details.cover !== coverStyle) steps.push(setCoverStyle(d.id, details.cover));
+    if (details.cover !== (d.cover_style ?? "full")) steps.push(setCoverStyle(d.id, details.cover));
     if (details.guests !== !!d.guest_downloads) steps.push(setGuestDownloads(d.id, details.guests));
     const results = await Promise.all(steps);
     setBusy(null);
@@ -468,6 +470,47 @@ export default function DeliveryGallery({
 
   return (
     <div className="ux-gal" onContextMenu={mode !== "staff" && !canDownload ? (e) => e.preventDefault() : undefined}>
+      {details && (
+        <form className="ux-gal-edit" onSubmit={saveDetails} aria-labelledby="gd-title" data-section="gallery-details">
+          <div className="ux-gal-edit-head">
+            <h3 id="gd-title">Gallery name and layout</h3>
+            <span className="ux-muted">Preview: the page below changes as you choose. Nothing is saved until you press Save.</span>
+          </div>
+          <label className="ux-field">
+            <span>Name the client sees</span>
+            <input className="ux-input" autoFocus value={details.title} maxLength={180} onChange={(e) => setDetails({ ...details, title: e.target.value })} data-field="gallery-name" />
+          </label>
+          <div className="ux-gal-layouts" role="radiogroup" aria-label="Cover layout">
+            {([
+              ["full", "Full-width photo", "Photo across the page, name below"],
+              ["split", "Photo beside the name", "Photo on one side, name and date on the other"],
+              ["title", "Name over the photo", "Name and date large across the photo"],
+            ] as const).map(([value, label, hint]) => (
+              <button
+                type="button"
+                key={value}
+                role="radio"
+                aria-checked={details.cover === value}
+                className={details.cover === value ? "is-on" : ""}
+                onClick={() => setDetails({ ...details, cover: value })}
+                data-layout={value}
+              >
+                <b>{label}</b>
+                <span>{hint}</span>
+              </button>
+            ))}
+          </div>
+          <label className="ux-tl-check">
+            <input type="checkbox" checked={details.guests} onChange={(e) => setDetails({ ...details, guests: e.target.checked })} data-field="guest-downloads" />
+            <span>Guests with the share link can download web-size photos <span className="ux-muted">(never the originals)</span></span>
+          </label>
+          <div className="ux-gal-edit-actions">
+            <button type="button" className="ux-btn ux-btn--secondary" onClick={() => setDetails(null)}>Cancel</button>
+            <button type="submit" className="ux-btn ux-btn--primary" disabled={busy === "details" || !details.title.trim()}>Save</button>
+          </div>
+        </form>
+      )}
+
       {coverSrc && (
         <div className={`ux-gal-cover ux-gal-cover--${coverStyle}`}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -476,7 +519,7 @@ export default function DeliveryGallery({
           {coverStyle !== "full" && (
             <div className="ux-gal-covertext">
               {heading && <p className="ux-gal-kicker">{heading}</p>}
-              <p className="ux-gal-covertitle">{d.title}</p>
+              <p className="ux-gal-covertitle">{shownTitle}</p>
               {date && <p className="ux-gal-coverdate">{date}</p>}
               {albumCover && activeTab?.album && <p className="ux-gal-coveralbum">{activeTab.album.name}</p>}
             </div>
@@ -487,7 +530,7 @@ export default function DeliveryGallery({
       <header className="ux-gal-head">
         <div>
           {heading && (coverStyle === "full" || !coverSrc) && <p className="ux-gal-kicker">{heading}</p>}
-          <h1 className={coverStyle !== "full" && coverSrc ? "ux-visually-hidden" : undefined}>{d.title}</h1>
+          <h1 className={coverStyle !== "full" && coverSrc ? "ux-visually-hidden" : undefined}>{shownTitle}</h1>
           <p className="ux-muted">
             {date && (coverStyle === "full" || !coverSrc) && <>{date} · </>}
             {photos.length > 0 && <>{photos.length.toLocaleString()} {photos.length === 1 ? "photo" : "photos"}</>}
@@ -501,7 +544,10 @@ export default function DeliveryGallery({
                 <button
                   type="button"
                   className="ux-textbtn"
-                  onClick={() => setDetails({ title: d.title, cover: coverStyle, guests: !!d.guest_downloads })}
+                  onClick={() => {
+                    setDetails({ title: d.title, cover: d.cover_style ?? "full", guests: !!d.guest_downloads });
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
                   data-action="gallery-details"
                 >
                   Edit name and layout
@@ -1086,38 +1132,7 @@ export default function DeliveryGallery({
         </Dialog>
       )}
 
-      {details && (
-        <Dialog onClose={() => setDetails(null)} labelledBy="gd-title">
-          <h3 id="gd-title">Gallery name and layout</h3>
-          <form onSubmit={saveDetails}>
-            <label className="ux-field" style={{ marginTop: 16 }}>
-              <span>Name the client sees</span>
-              <input className="ux-input" autoFocus value={details.title} maxLength={180} onChange={(e) => setDetails({ ...details, title: e.target.value })} data-field="gallery-name" />
-            </label>
-            <fieldset className="ux-cover-pick">
-              <legend>Cover layout</legend>
-              {([
-                ["full", "Full-width photo", "The cover photo across the page, the name below it."],
-                ["split", "Photo beside the name", "The photo on one side, the name and date on the other."],
-                ["title", "Name over the photo", "The name and date written large across the cover photo."],
-              ] as const).map(([value, label, hint]) => (
-                <label key={value} className="ux-tl-check">
-                  <input type="radio" name="cover" checked={details.cover === value} onChange={() => setDetails({ ...details, cover: value })} />
-                  <span><b>{label}</b> <span className="ux-muted">{hint}</span></span>
-                </label>
-              ))}
-            </fieldset>
-            <label className="ux-tl-check" style={{ marginTop: 14 }}>
-              <input type="checkbox" checked={details.guests} onChange={(e) => setDetails({ ...details, guests: e.target.checked })} data-field="guest-downloads" />
-              <span>Guests with the share link can download web-size photos <span className="ux-muted">(never the originals)</span></span>
-            </label>
-            <div className="ux-dialog-actions">
-              <button type="button" className="ux-btn ux-btn--secondary" onClick={() => setDetails(null)}>Cancel</button>
-              <button type="submit" className="ux-btn ux-btn--primary" disabled={busy === "details" || !details.title.trim()}>Save</button>
-            </div>
-          </form>
-        </Dialog>
-      )}
+
     </div>
   );
 }

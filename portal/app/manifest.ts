@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 
-export default function manifest(): MetadataRoute.Manifest {
+export default function manifest(): MetadataRoute.Manifest & { launch_handler?: { client_mode: string[] } } {
   return {
     id: "/",
     name: "Synergy Concepts Hub Portal",
@@ -10,6 +10,9 @@ export default function manifest(): MetadataRoute.Manifest {
     scope: "/",
     display: "standalone",
     display_override: ["standalone", "browser"],
+    // A tapped portal link (a gallery from WhatsApp or email) must open that
+    // page, even when the app is already open on another page such as sign-in.
+    launch_handler: { client_mode: ["navigate-existing", "auto"] },
     background_color: "#0B0F19",
     theme_color: "#0B0F19",
     lang: "en",

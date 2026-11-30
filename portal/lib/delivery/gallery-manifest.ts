@@ -9,6 +9,7 @@ export function galleryManifest({ path, title }: { path: string; title: string }
     start_url: path,
     scope: path,
     display: "standalone",
+    launch_handler: { client_mode: ["navigate-existing", "auto"] },
     background_color: "#0B0F19",
     theme_color: "#0B0F19",
     icons: [

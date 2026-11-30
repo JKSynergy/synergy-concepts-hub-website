@@ -11,7 +11,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   addAlbums,
+  addPhotoComment,
   createAlbum,
+  deletePhotoComment,
+  getGuestFileLink,
+  getShareDetails,
+  resolvePhotoComment,
+  setCoverStyle,
+  setGuestDownloads,
+  setShareOptions,
+  type ShareInfo,
   deleteDeliveryFiles,
   listAlbumSources,
   setFileOrder,
@@ -41,7 +50,7 @@ import {
 import { linkInvoiceToProject } from "@/lib/actions/invoices";
 import { commonFolder, justifiedRows, setOf } from "@/lib/delivery/gallery";
 import { formatBytes } from "@/lib/delivery/rules";
-import type { Delivery, DeliveryAlbum, DeliveryFileView } from "@/lib/types";
+import type { Delivery, DeliveryAlbum, DeliveryComment, DeliveryFileView } from "@/lib/types";
 import { Dialog } from "@/components/ux/dialog";
 import { useFeedback } from "@/components/ux/feedback";
 import { money } from "@/components/ux/primitives";
@@ -70,17 +79,29 @@ export default function DeliveryGallery({
   eventDate,
   payHref,
   heading,
+  shareToken,
 }: {
   delivery: Delivery;
   mode: Mode;
   eventDate?: string | null;
   payHref?: string | null;
   heading?: string;
+  /** guest page: the share link's token (for web-size downloads when allowed) */
+  shareToken?: string;
 }) {
   const router = useRouter();
   const { toast, confirm: askConfirm } = useFeedback();
   const [files, setFiles] = useState(d.files);
   useEffect(() => setFiles(d.files), [d.files]);
+  const [comments, setComments] = useState<DeliveryComment[]>(d.comments ?? []);
+  useEffect(() => setComments(d.comments ?? []), [d.comments]);
+  const openComments = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const c of comments) if (!c.resolved_at) m.set(c.file_id, (m.get(c.file_id) ?? 0) + 1);
+    return m;
+  }, [comments]);
+  const openCommentCount = [...openComments.values()].reduce((a, n) => a + n, 0);
+
 
   const albums = useMemo(() => d.albums ?? [], [d.albums]);
   const photoAlbums = albums.filter((a) => a.section === "photos");
@@ -137,8 +158,9 @@ export default function DeliveryGallery({
   const activeTab = tabs.find((x) => x.key === tab);
   const shown = useMemo(() => {
     if (tab === "favourites") return photos.filter((f) => f.favourite);
+    if (tab === "comments") return photos.filter((f) => openComments.has(f.id));
     return activeTab ? photos.filter(activeTab.match) : photos;
-  }, [photos, tab, activeTab]);
+  }, [photos, tab, activeTab, openComments]);
   const favCount = photos.filter((f) => f.favourite).length;
   // Album selection: the client's hearts are the choice, up to the limit.
   const selLimit = d.selection_limit ?? null;
@@ -163,7 +185,9 @@ export default function DeliveryGallery({
   const showPhotos = photos.length > 0 || mode === "staff" || !showFilms;
 
   const [viewer, setViewer] = useState<{ list: DeliveryFileView[]; index: number; album?: DeliveryAlbum } | null>(null);
-  const [renaming, setRenaming] = useState<string | null>(null);
+  const [details, setDetails] = useState<{ title: string; cover: "full" | "split" | "title"; guests: boolean } | null>(null);
+  const coverStyle = d.cover_style ?? "full";
+  const guestCanDownload = mode === "guest" && !!d.guest_downloads && !!shareToken;
   const [selEdit, setSelEdit] = useState<{ on: boolean; limit: string; label: string } | null>(null);
   const [arranging, setArranging] = useState(false);
 
@@ -174,6 +198,9 @@ export default function DeliveryGallery({
   const coverSrc = albumCover ? albumCover.preview_url ?? albumCover.thumb_url : d.cover_url;
   const [busy, setBusy] = useState<string | null>(null);
   const [share, setShare] = useState<string | null>(null);
+  const [shareOpts, setShareOpts] = useState<ShareInfo | null>(null);
+  const [sharePw, setSharePw] = useState("");
+  const [shareEnd, setShareEnd] = useState("");
   const [zipParts, setZipParts] = useState<{ label: string; urls: string[] } | null>(null);
   const [organising, setOrganising] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -226,9 +253,75 @@ export default function DeliveryGallery({
   async function openShare(reset = false) {
     setBusy("share");
     const res = reset ? await resetShareLink(d.id) : await getShareLink(d.id);
+    if (res.error || !res.url) {
+      setBusy(null);
+      return toast(res.error ?? "Could not create a link", "error");
+    }
+    const info = await getShareDetails(d.id);
     setBusy(null);
-    if (res.error || !res.url) toast(res.error ?? "Could not create a link", "error");
-    else setShare(res.url);
+    setShare(res.url);
+    setShareOpts(info.error ? { url: res.url, protected: false, expiresAt: null } : (info as ShareInfo));
+    setSharePw("");
+    setShareEnd(!info.error && info.expiresAt ? new Date(info.expiresAt).toLocaleDateString("en-CA", { timeZone: "Africa/Kampala" }) : "");
+  }
+
+  async function saveShareOptions(change: { password?: string | null; expiresOn?: string | null }, ok: string) {
+    setBusy("shareopts");
+    const res = await setShareOptions(d.id, change);
+    setBusy(null);
+    if (res.error) return toast(res.error, "error");
+    setShareOpts(res as ShareInfo);
+    setSharePw("");
+    toast(ok);
+  }
+
+  async function guestDownload(f: DeliveryFileView) {
+    if (!shareToken) return;
+    setBusy(f.id);
+    const res = await getGuestFileLink(shareToken, f.id);
+    setBusy(null);
+    if (res.error || !res.url) toast(res.error ?? "Could not prepare the download", "error");
+    else window.location.assign(res.url);
+  }
+
+  async function addComment(f: DeliveryFileView, body: string) {
+    const res = await addPhotoComment(d.id, f.id, body);
+    if (res.error || !res.id) {
+      toast(res.error ?? "Could not save your comment", "error");
+      return false;
+    }
+    setComments((list) => [...list, { id: res.id!, file_id: f.id, body: body.trim(), created_at: res.created_at!, resolved_at: null }]);
+    toast("Comment sent to the studio");
+    return true;
+  }
+
+  async function removeComment(c: DeliveryComment) {
+    const res = await deletePhotoComment(d.id, c.id);
+    if (res.error) return toast(res.error, "error");
+    setComments((list) => list.filter((x) => x.id !== c.id));
+  }
+
+  async function resolveComment(c: DeliveryComment, done: boolean) {
+    const res = await resolvePhotoComment(d.id, c.id, done);
+    if (res.error) return toast(res.error, "error");
+    setComments((list) => list.map((x) => (x.id === c.id ? { ...x, resolved_at: done ? new Date().toISOString() : null } : x)));
+  }
+
+  async function saveDetails(e: React.FormEvent) {
+    e.preventDefault();
+    if (!details) return;
+    setBusy("details");
+    const steps: Promise<{ error?: string }>[] = [];
+    if (details.title.trim() !== d.title) steps.push(renameDelivery(d.id, details.title));
+    if (details.cover !== coverStyle) steps.push(setCoverStyle(d.id, details.cover));
+    if (details.guests !== !!d.guest_downloads) steps.push(setGuestDownloads(d.id, details.guests));
+    const results = await Promise.all(steps);
+    setBusy(null);
+    const failed = results.find((r) => r.error);
+    if (failed) return toast(failed.error!, "error");
+    toast("Gallery details saved");
+    setDetails(null);
+    router.refresh();
   }
 
   async function toggleUnlock() {
@@ -376,31 +469,45 @@ export default function DeliveryGallery({
   return (
     <div className="ux-gal" onContextMenu={mode !== "staff" && !canDownload ? (e) => e.preventDefault() : undefined}>
       {coverSrc && (
-        <div className="ux-gal-cover">
+        <div className={`ux-gal-cover ux-gal-cover--${coverStyle}`}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img key={coverSrc} src={coverSrc} alt="" />
-          {albumCover && activeTab?.album && <span className="ux-gal-covername">{activeTab.album.name}</span>}
+          {coverStyle === "full" && albumCover && activeTab?.album && <span className="ux-gal-covername">{activeTab.album.name}</span>}
+          {coverStyle !== "full" && (
+            <div className="ux-gal-covertext">
+              {heading && <p className="ux-gal-kicker">{heading}</p>}
+              <p className="ux-gal-covertitle">{d.title}</p>
+              {date && <p className="ux-gal-coverdate">{date}</p>}
+              {albumCover && activeTab?.album && <p className="ux-gal-coveralbum">{activeTab.album.name}</p>}
+            </div>
+          )}
         </div>
       )}
 
       <header className="ux-gal-head">
         <div>
-          {heading && <p className="ux-gal-kicker">{heading}</p>}
-          <h1>
-            {d.title}
-            {mode === "staff" && (
-              <button type="button" className="ux-textbtn ux-gal-rename" onClick={() => setRenaming(d.title)} data-action="rename-gallery">
-                Rename
-              </button>
-            )}
-          </h1>
+          {heading && (coverStyle === "full" || !coverSrc) && <p className="ux-gal-kicker">{heading}</p>}
+          <h1 className={coverStyle !== "full" && coverSrc ? "ux-visually-hidden" : undefined}>{d.title}</h1>
           <p className="ux-muted">
-            {date && <>{date} · </>}
+            {date && (coverStyle === "full" || !coverSrc) && <>{date} · </>}
             {photos.length > 0 && <>{photos.length.toLocaleString()} {photos.length === 1 ? "photo" : "photos"}</>}
             {photos.length > 0 && filmCount > 0 && " · "}
             {filmCount > 0 && <>{filmCount} {filmCount === 1 ? "film" : "films"}</>}
             {photos.length === 0 && filmCount === 0 && "Nothing here yet"}
             {mode !== "guest" && d.expires_at && <> · Available until {fmtDate(d.expires_at)}</>}
+            {mode === "staff" && (
+              <>
+                {" · "}
+                <button
+                  type="button"
+                  className="ux-textbtn"
+                  onClick={() => setDetails({ title: d.title, cover: coverStyle, guests: !!d.guest_downloads })}
+                  data-action="gallery-details"
+                >
+                  Edit name and layout
+                </button>
+              </>
+            )}
           </p>
         </div>
         <div className="ux-gal-actions">
@@ -536,6 +643,13 @@ export default function DeliveryGallery({
               </button>
             </>
           )}
+          {openCommentCount > 0 && (
+            <>
+              <br />
+              <b>{openCommentCount} comment{openCommentCount === 1 ? "" : "s"} from the client</b> on photos.{" "}
+              <button type="button" className="ux-textbtn" onClick={() => setTab("comments")}>Show them</button>
+            </>
+          )}
           {d.more_time_requested_at && (
             <>
               <br />
@@ -583,7 +697,11 @@ export default function DeliveryGallery({
         </div>
       )}
       {mode === "guest" && (
-        <div className="ux-gal-note" role="note">Shared with you to view. Nothing in this gallery can be downloaded.</div>
+        <div className="ux-gal-note" role="note">
+          {guestCanDownload
+            ? "Shared with you to view. Open any photo and choose Download for a copy to keep."
+            : "Shared with you to view. Nothing in this gallery can be downloaded."}
+        </div>
       )}
 
       {showPhotos && showFilms && (
@@ -620,6 +738,11 @@ export default function DeliveryGallery({
                   {t.label} <span>{t.count}</span>
                 </button>
               ))}
+              {mode === "staff" && openCommentCount > 0 && (
+                <button type="button" className={tab === "comments" ? "is-on" : ""} onClick={() => setTab("comments")} data-action="comments-tab">
+                  Comments <span>{openCommentCount}</span>
+                </button>
+              )}
               {mode === "client" && (
                 <button type="button" className={tab === "favourites" ? "is-on" : ""} onClick={() => setTab("favourites")}>
                   {selLimit ? <>♥ Your selection <span>{favCount} / {selLimit}</span></> : <>♥ Favourites <span>{favCount}</span></>}
@@ -670,7 +793,8 @@ export default function DeliveryGallery({
               }}
               selected={organising ? selected : undefined}
               onFavourite={mode === "client" && !selSent ? toggleFavourite : undefined}
-              onDownload={canDownload && !organising ? (f) => downloadOne(f) : undefined}
+              onDownload={canDownload && !organising ? (f) => downloadOne(f) : guestCanDownload ? guestDownload : undefined}
+              commentCounts={mode !== "guest" ? openComments : undefined}
               staff={mode === "staff"}
             />
           )}
@@ -770,6 +894,11 @@ export default function DeliveryGallery({
           onDownload={downloadOne}
           onFavourite={mode === "client" && !selSent ? toggleFavourite : undefined}
           favouriteLabel={selLimit ? "selection" : "favourites"}
+          onGuestDownload={guestCanDownload ? guestDownload : undefined}
+          comments={mode !== "guest" && d.comments !== undefined ? comments : undefined}
+          onAddComment={mode === "client" ? addComment : undefined}
+          onRemoveComment={mode === "client" ? removeComment : undefined}
+          onResolveComment={mode === "staff" ? resolveComment : undefined}
           onCover={
             mode === "staff"
               ? async (f) => {
@@ -802,8 +931,9 @@ export default function DeliveryGallery({
         <Dialog onClose={() => setShare(null)} labelledBy="share-title">
           <h3 id="share-title">Share this gallery</h3>
           <p className="ux-muted" style={{ marginTop: 8 }}>
-            Send this link to family and friends. They can view the photos without an email or password, but cannot
-            download them. Send this link, not the address in your browser bar. The link stops working when the gallery expires{d.expires_at ? ` (${fmtDate(d.expires_at)})` : ""}.
+            Send this link to family and friends. They can view the photos without signing in
+            {d.guest_downloads ? " and download web-size copies (never the originals)" : ", but cannot download them"}. Send this link,
+            not the address in your browser bar. The link stops working when the gallery expires{d.expires_at ? ` (${fmtDate(d.expires_at)})` : ""}.
           </p>
           <div className="ux-gal-share">
             <input className="ux-input" readOnly value={share.startsWith("http") ? share : `${location.origin}${share}`} onFocus={(e) => e.target.select()} />
@@ -823,6 +953,56 @@ export default function DeliveryGallery({
             </button>
           </div>
           <ShareButtons url={share.startsWith("http") ? share : `${location.origin}${share}`} title={d.title} />
+          {shareOpts && (
+            <div className="ux-share-opts" data-section="share-options">
+              <p className="ux-org-sec">Protect this link</p>
+              <p className="ux-muted" style={{ fontSize: 13 }}>
+                {shareOpts.protected ? "Guests need a password to open it." : "Anyone with the link can view it."}
+                {shareOpts.expiresAt ? ` It stops working after ${fmtDate(shareOpts.expiresAt)}.` : ""}
+              </p>
+              <form
+                className="ux-org-row"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (sharePw) saveShareOptions({ password: sharePw }, "Password set. Send it to your guests separately.");
+                }}
+              >
+                <input
+                  className="ux-input"
+                  type="text"
+                  autoComplete="off"
+                  value={sharePw}
+                  maxLength={64}
+                  onChange={(e) => setSharePw(e.target.value)}
+                  placeholder={shareOpts.protected ? "New password" : "Password (optional)"}
+                  aria-label="Link password"
+                  data-field="share-password-set"
+                />
+                <button type="submit" className="ux-btn ux-btn--secondary" disabled={!sharePw || busy === "shareopts"}>
+                  {shareOpts.protected ? "Change password" : "Set password"}
+                </button>
+                {shareOpts.protected && (
+                  <button type="button" className="ux-textbtn" onClick={() => saveShareOptions({ password: null }, "Password removed")} disabled={busy === "shareopts"}>
+                    Remove password
+                  </button>
+                )}
+              </form>
+              <div className="ux-org-row">
+                <label className="ux-share-end">
+                  <span>Link works until</span>
+                  <input className="ux-input" type="date" value={shareEnd} onChange={(e) => setShareEnd(e.target.value)} data-field="share-end" />
+                </label>
+                <button
+                  type="button"
+                  className="ux-btn ux-btn--secondary"
+                  onClick={() => saveShareOptions({ expiresOn: shareEnd || null }, shareEnd ? "End date saved" : "End date removed")}
+                  disabled={busy === "shareopts"}
+                >
+                  {shareEnd ? "Save date" : "No end date"}
+                </button>
+              </div>
+            </div>
+          )}
           <div className="ux-dialog-actions">
             <button type="button" className="ux-textbtn ux-textbtn--danger" onClick={() => openShare(true)} disabled={busy === "share"}>
               Stop this link and make a new one
@@ -906,26 +1086,34 @@ export default function DeliveryGallery({
         </Dialog>
       )}
 
-      {renaming !== null && (
-        <Dialog onClose={() => setRenaming(null)} labelledBy="rg-title">
-          <h3 id="rg-title">Rename gallery</h3>
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              setBusy("rename");
-              const res = await renameDelivery(d.id, renaming);
-              setBusy(null);
-              if (res.error) return toast(res.error, "error");
-              toast("Gallery renamed");
-              setRenaming(null);
-              router.refresh();
-            }}
-          >
-            <input className="ux-input" autoFocus style={{ marginTop: 16, width: "100%" }} value={renaming} maxLength={180} onChange={(e) => setRenaming(e.target.value)} aria-label="Gallery name" />
-            <p className="ux-muted" style={{ marginTop: 8, fontSize: 13 }}>This is the name your client sees, for example &quot;Juliet&apos;s Kukyala&quot;.</p>
+      {details && (
+        <Dialog onClose={() => setDetails(null)} labelledBy="gd-title">
+          <h3 id="gd-title">Gallery name and layout</h3>
+          <form onSubmit={saveDetails}>
+            <label className="ux-field" style={{ marginTop: 16 }}>
+              <span>Name the client sees</span>
+              <input className="ux-input" autoFocus value={details.title} maxLength={180} onChange={(e) => setDetails({ ...details, title: e.target.value })} data-field="gallery-name" />
+            </label>
+            <fieldset className="ux-cover-pick">
+              <legend>Cover layout</legend>
+              {([
+                ["full", "Full-width photo", "The cover photo across the page, the name below it."],
+                ["split", "Photo beside the name", "The photo on one side, the name and date on the other."],
+                ["title", "Name over the photo", "The name and date written large across the cover photo."],
+              ] as const).map(([value, label, hint]) => (
+                <label key={value} className="ux-tl-check">
+                  <input type="radio" name="cover" checked={details.cover === value} onChange={() => setDetails({ ...details, cover: value })} />
+                  <span><b>{label}</b> <span className="ux-muted">{hint}</span></span>
+                </label>
+              ))}
+            </fieldset>
+            <label className="ux-tl-check" style={{ marginTop: 14 }}>
+              <input type="checkbox" checked={details.guests} onChange={(e) => setDetails({ ...details, guests: e.target.checked })} data-field="guest-downloads" />
+              <span>Guests with the share link can download web-size photos <span className="ux-muted">(never the originals)</span></span>
+            </label>
             <div className="ux-dialog-actions">
-              <button type="button" className="ux-btn ux-btn--secondary" onClick={() => setRenaming(null)}>Cancel</button>
-              <button type="submit" className="ux-btn ux-btn--primary" disabled={busy === "rename" || !renaming.trim()}>Save</button>
+              <button type="button" className="ux-btn ux-btn--secondary" onClick={() => setDetails(null)}>Cancel</button>
+              <button type="submit" className="ux-btn ux-btn--primary" disabled={busy === "details" || !details.title.trim()}>Save</button>
             </div>
           </form>
         </Dialog>
@@ -943,6 +1131,7 @@ function JustifiedGrid({
   onDownload,
   staff,
   selected,
+  commentCounts,
 }: {
   files: DeliveryFileView[];
   onOpen: (i: number) => void;
@@ -950,6 +1139,8 @@ function JustifiedGrid({
   onDownload?: (f: DeliveryFileView) => void;
   staff: boolean;
   selected?: Set<string>;
+  /** open comments per photo */
+  commentCounts?: Map<string, number>;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -976,6 +1167,9 @@ function JustifiedGrid({
             return (
               <div key={it.id} className={`ux-jitem${selected?.has(f.id) ? " is-selected" : ""}${staff && f.hidden ? " is-hidden" : ""}`} style={{ width: it.width }}>
                 {staff && f.hidden && <span className="ux-jhidden">Hidden</span>}
+                {(commentCounts?.get(f.id) ?? 0) > 0 && (
+                  <span className="ux-jnote" title="Comments">✎ {commentCounts!.get(f.id)}</span>
+                )}
                 <button
                   type="button"
                   className={`ux-jopen${selected ? " is-picking" : ""}`}
@@ -1029,6 +1223,11 @@ function Lightbox({
   onAlbumCover,
   albumName,
   favouriteLabel = "favourites",
+  onGuestDownload,
+  comments,
+  onAddComment,
+  onRemoveComment,
+  onResolveComment,
 }: {
   files: DeliveryFileView[];
   index: number;
@@ -1042,8 +1241,19 @@ function Lightbox({
   onAlbumCover?: (f: DeliveryFileView) => void;
   albumName?: string;
   favouriteLabel?: "favourites" | "selection";
+  onGuestDownload?: (f: DeliveryFileView) => void;
+  /** comments on photos (undefined: comments not available here) */
+  comments?: DeliveryComment[];
+  onAddComment?: (f: DeliveryFileView, body: string) => Promise<boolean>;
+  onRemoveComment?: (c: DeliveryComment) => void;
+  onResolveComment?: (c: DeliveryComment, done: boolean) => void;
 }) {
   const f = files[index];
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
+  const notes = (comments ?? []).filter((c) => c.file_id === f.id);
+  const openNotes = notes.filter((c) => !c.resolved_at).length;
   const [playing, setPlaying] = useState(false);
   const [video, setVideo] = useState<{ id: string; url: string } | null>(null);
   const touch = useRef<number | null>(null);
@@ -1127,6 +1337,14 @@ function Lightbox({
           {onCover && f.kind === "image" && (
             <button type="button" onClick={() => onCover(f)} data-action="set-gallery-cover">{onAlbumCover ? "Gallery cover" : "Set as cover"}</button>
           )}
+          {comments && (onAddComment || notes.length > 0) && (
+            <button type="button" className={notesOpen ? "is-on" : ""} aria-pressed={notesOpen} onClick={() => setNotesOpen((o) => !o)} data-action="comments">
+              {onAddComment ? "Comment" : "Comments"}{notes.length > 0 ? ` (${openNotes || notes.length})` : ""}
+            </button>
+          )}
+          {onGuestDownload && f.kind === "image" && (
+            <button type="button" onClick={() => onGuestDownload(f)} title="Web-size copy" data-action="guest-download">Download</button>
+          )}
           {canDownload && <button type="button" onClick={() => onDownload(f)} title="Full resolution">Download</button>}
           {canDownload && f.kind === "image" && f.preview_url && f.preview_url !== f.thumb_url && (
             <button type="button" onClick={() => onDownload(f, "web")} title="Smaller copy for WhatsApp and Instagram" data-action="download-web">Web size</button>
@@ -1152,6 +1370,54 @@ function Lightbox({
         )}
         <button type="button" className="ux-lb-nav ux-lb-next" onClick={next} aria-label="Next">›</button>
       </div>
+      {notesOpen && comments && (
+        <div className="ux-lb-notes" data-section="photo-comments">
+          {notes.length === 0 && <p className="ux-lb-notes-empty">No comments on this photo yet.</p>}
+          {notes.map((c) => (
+            <div key={c.id} className={`ux-lb-note${c.resolved_at ? " is-done" : ""}`}>
+              <p>{c.body}</p>
+              <span className="ux-lb-note-meta">
+                {c.author ? `${c.author} · ` : ""}
+                {new Date(c.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
+                {c.resolved_at && " · done"}
+                {onResolveComment && (
+                  <button type="button" onClick={() => onResolveComment(c, !c.resolved_at)} data-action="resolve-comment">
+                    {c.resolved_at ? "Reopen" : "Mark done"}
+                  </button>
+                )}
+                {onRemoveComment && !c.resolved_at && (
+                  <button type="button" onClick={() => onRemoveComment(c)}>Remove</button>
+                )}
+              </span>
+            </div>
+          ))}
+          {onAddComment && (
+            <form
+              className="ux-lb-note-form"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!draft.trim()) return;
+                setSending(true);
+                const ok = await onAddComment(f, draft);
+                setSending(false);
+                if (ok) setDraft("");
+              }}
+            >
+              <textarea
+                value={draft}
+                maxLength={1000}
+                rows={2}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => e.stopPropagation()}
+                placeholder="A note for the studio about this photo, e.g. brighten it, or crop out the man on the left"
+                aria-label="Comment on this photo"
+                data-field="photo-comment"
+              />
+              <button type="submit" disabled={sending || !draft.trim()}>{sending ? "Sending…" : "Send"}</button>
+            </form>
+          )}
+        </div>
+      )}
     </div>
     </Dialog>
   );

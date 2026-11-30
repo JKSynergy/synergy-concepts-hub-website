@@ -120,6 +120,25 @@ upload, photo grid, single download and Download all.
 - **Delete selected** (administrators only, audited as `delivery.files_deleted`)
   removes the photos and their files from storage for good.
 
+## Extras: comments, guest downloads, cover layouts, protected links, home screen (migration 050)
+
+- **Comments on photos.** In the viewer the client chooses **Comment** and writes
+  a note ("brighten this one"). Staff see the count on the photo, a
+  **Comments** tab, and the notes in the viewer with **Mark done**. Clients can
+  remove their own note until it is marked done.
+- **Guest downloads.** **Edit name and layout → Guests with the share link can
+  download web-size photos**. Guests then get **Download** in the viewer (the
+  2048 px copy only, never originals; hidden photos never).
+- **Cover layouts** (same dialog): full-width photo, photo beside the name, or
+  the name over the photo.
+- **Protected share links.** In **Share**, set a password (stored as a scrypt
+  hash; guests type only the password, and the browser stays unlocked for 30
+  days, until the password changes) and a date the link stops working.
+- **Add to home screen.** Client and guest gallery pages have their own app
+  manifest (`/g/open/<project>/<delivery>/manifest.webmanifest` and
+  `/g/<token>/manifest.webmanifest`), so the icon opens that gallery. A hint
+  offers the install on Android and explains Share → Add to Home Screen on iPhone.
+
 ## How it is built
 
 | Piece | File |

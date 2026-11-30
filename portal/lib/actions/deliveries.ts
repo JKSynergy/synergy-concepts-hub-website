@@ -56,7 +56,18 @@ import { sendEmail } from "@/lib/email/notify";
 import { clientGalleryUrl, galleryReadyWhatsApp, moreTimeRequestEmail, projectClient, sendGalleryReady } from "@/lib/delivery/messages";
 import { projectLock } from "@/lib/delivery/load";
 import { SCH_BRAND } from "@/lib/pdf/invoice-doc";
-import { shareSecret, shareToken } from "@/lib/delivery/share-token";
+import { readShareToken, shareSecret, shareToken } from "@/lib/delivery/share-token";
+import { cookies } from "next/headers";
+import {
+  hashSharePassword,
+  shareExpired,
+  SHARE_PASSWORD_MAX,
+  SHARE_PASSWORD_MIN,
+  unlockCookieName,
+  unlockToken,
+  unlockValid,
+  verifySharePassword,
+} from "@/lib/delivery/share-password";
 import { commonFolder, setOf } from "@/lib/delivery/gallery";
 
 type Result<T = object> = Partial<T> & { error?: string };
@@ -1316,4 +1327,199 @@ export async function listAlbumSources(deliveryId: string): Promise<Result<{ sou
       albums: byDelivery.get(r.id)!.sort((a, b) => a.position - b.position).map(({ name, section }) => ({ name, section })),
     })),
   };
+}
+
+// ── Share link options: password and end date ───────────────────────────────
+
+export type ShareInfo = { url: string; protected: boolean; expiresAt: string | null };
+
+async function shareInfo(admin: ReturnType<typeof createAdminClient>, deliveryId: string, url: string): Promise<ShareInfo> {
+  const { data } = await admin.from("delivery_shares").select("passcode_hash, expires_at").eq("delivery_id", deliveryId).is("revoked_at", null).maybeSingle();
+  return { url, protected: !!data?.passcode_hash, expiresAt: data?.expires_at ?? null };
+}
+
+/** The share link with its options (password set? end date). Owner client or staff. */
+export async function getShareDetails(deliveryId: string): Promise<Result<ShareInfo>> {
+  const link = await getShareLink(deliveryId);
+  if (link.error || !link.url) return { error: link.error ?? "Could not create a share link" };
+  try {
+    return await shareInfo(createAdminClient(), deliveryId, link.url);
+  } catch {
+    return { url: link.url, protected: false, expiresAt: null }; // before migration 050
+  }
+}
+
+/**
+ * Set or remove the password (password: string to set, null to remove,
+ * undefined to keep) and the end date (YYYY-MM-DD, or null for none) of the
+ * gallery's share link. Owner client or staff.
+ */
+export async function setShareOptions(
+  deliveryId: string,
+  opts: { password?: string | null; expiresOn?: string | null }
+): Promise<Result<ShareInfo>> {
+  const link = await getShareLink(deliveryId); // proves access and makes sure a link exists
+  if (link.error || !link.url) return { error: link.error ?? "Could not create a share link" };
+  const update: Record<string, unknown> = {};
+  if (opts.password !== undefined) {
+    if (opts.password === null || opts.password === "") update.passcode_hash = null;
+    else {
+      const p = String(opts.password);
+      if (p.length < SHARE_PASSWORD_MIN || p.length > SHARE_PASSWORD_MAX) return { error: `Passwords are ${SHARE_PASSWORD_MIN} to ${SHARE_PASSWORD_MAX} characters` };
+      update.passcode_hash = hashSharePassword(p);
+    }
+  }
+  if (opts.expiresOn !== undefined) {
+    if (opts.expiresOn === null || opts.expiresOn === "") update.expires_at = null;
+    else {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(opts.expiresOn)) return { error: "Choose a valid date" };
+      // The link works through the whole chosen day in Kampala.
+      const end = new Date(`${opts.expiresOn}T23:59:59+03:00`);
+      if (Number.isNaN(end.getTime()) || end.getTime() <= Date.now()) return { error: "Choose a date in the future" };
+      update.expires_at = end.toISOString();
+    }
+  }
+  const admin = createAdminClient();
+  if (Object.keys(update).length) {
+    const { error } = await admin.from("delivery_shares").update(update).eq("delivery_id", deliveryId).is("revoked_at", null);
+    if (error) return { error: "Could not save (has migration 050 been run?)" };
+  }
+  return shareInfo(admin, deliveryId, link.url);
+}
+
+/** A share link behind a token, if it still works (not stopped, not past its end date). Service role. */
+async function liveShare(token: string) {
+  const secret = shareSecret();
+  const shareId = secret ? readShareToken(token, secret) : null;
+  if (!secret || !shareId) return null;
+  const admin = createAdminClient();
+  const { data: share, error } = await admin.from("delivery_shares").select("id, delivery_id, revoked_at, passcode_hash, expires_at").eq("id", shareId).maybeSingle();
+  if (error || !share || share.revoked_at || shareExpired(share.expires_at)) return null;
+  return { admin, secret, share };
+}
+
+/** A guest typed the share link's password: remember this browser for 30 days. */
+export async function unlockShare(token: string, password: string): Promise<Result> {
+  const live = typeof token === "string" && token.length < 200 ? await liveShare(token) : null;
+  if (!live) return { error: "This link has stopped working. Ask for a new one." };
+  const { share, secret } = live;
+  if (!share.passcode_hash) return {};
+  if (!verifySharePassword(String(password ?? ""), share.passcode_hash)) {
+    await new Promise((r) => setTimeout(r, 600)); // slows guessing
+    return { error: "That password is not right" };
+  }
+  (await cookies()).set(unlockCookieName(share.id), unlockToken(share.id, share.passcode_hash, secret), {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: `/g/${token}`,
+    maxAge: 60 * 60 * 24 * 30,
+  });
+  return {};
+}
+
+/** Whether this browser may see a password-protected link (always true without a password). */
+async function shareUnlocked(shareId: string, passwordHash: string | null, secret: string): Promise<boolean> {
+  if (!passwordHash) return true;
+  return unlockValid((await cookies()).get(unlockCookieName(shareId))?.value, shareId, passwordHash, secret);
+}
+
+/** A guest's web-size download (2048 px copy), when staff allowed guest downloads on this gallery. */
+export async function getGuestFileLink(token: string, fileId: string): Promise<Result<{ url: string }>> {
+  const live = typeof token === "string" && token.length < 200 && isUuid(fileId) ? await liveShare(token) : null;
+  if (!live) return { error: "This link has stopped working" };
+  const { admin, share, secret } = live;
+  if (!(await shareUnlocked(share.id, share.passcode_hash, secret))) return { error: "Enter the password first" };
+  const cfg = r2Config();
+  if (!cfg) return { error: NOT_CONFIGURED };
+  const { data: d } = await admin
+    .from("deliveries")
+    .select("id, project_id, status, is_visible_to_client, expires_at, guest_downloads")
+    .eq("id", share.delivery_id)
+    .maybeSingle();
+  if (!d || d.status !== "ready" || !d.is_visible_to_client || !d.expires_at || new Date(d.expires_at) <= new Date()) return { error: "This gallery has closed" };
+  if (!d.guest_downloads) return { error: "Downloads are not available on this link" };
+  const { data: f } = await admin
+    .from("delivery_files")
+    .select("id, delivery_id, project_id, relative_path, kind, preview_key, status, hidden")
+    .eq("id", fileId)
+    .eq("delivery_id", d.id)
+    .maybeSingle();
+  if (!f || f.status !== "ready" || f.hidden || f.kind !== "image") return { error: "Photo not found" };
+  if (!f.preview_key || f.preview_key !== deliveryPreviewKey(f.project_id, f.delivery_id, f.id)) return { error: "Photo not found" };
+  const name = f.relative_path.replace(/\.[^./]+$/, "") + " (web).jpg";
+  return { url: presignUrl(cfg, "GET", f.preview_key, { expiresIn: DOWNLOAD_LINK_SECONDS, query: { "response-content-disposition": attachmentDisposition(name, false) } }) };
+}
+
+// ── Staff: guest downloads, cover layout ────────────────────────────────────
+
+export async function setGuestDownloads(deliveryId: string, on: boolean): Promise<Result> {
+  const ctx = await staffDelivery(deliveryId);
+  if ("error" in ctx) return { error: ctx.error };
+  const { error } = await ctx.admin.from("deliveries").update({ guest_downloads: on === true }).eq("id", deliveryId);
+  if (error) return { error: "Could not save (has migration 050 been run?)" };
+  revalidateProject(ctx.delivery.project_id, deliveryId);
+  return {};
+}
+
+export async function setCoverStyle(deliveryId: string, style: "full" | "split" | "title"): Promise<Result> {
+  const ctx = await staffDelivery(deliveryId);
+  if ("error" in ctx) return { error: ctx.error };
+  if (!["full", "split", "title"].includes(style)) return { error: "Choose a cover layout" };
+  const { error } = await ctx.admin.from("deliveries").update({ cover_style: style }).eq("id", deliveryId);
+  if (error) return { error: "Could not save (has migration 050 been run?)" };
+  revalidateProject(ctx.delivery.project_id, deliveryId);
+  return {};
+}
+
+// ── Comments on photos ──────────────────────────────────────────────────────
+
+/** Client: leave a note on a photo for the studio. */
+export async function addPhotoComment(deliveryId: string, fileId: string, body: string): Promise<Result<{ id: string; created_at: string }>> {
+  const { supabase, user, role } = await session();
+  if (!user) return { error: "Unauthorized" };
+  if (!isUuid(deliveryId) || !isUuid(fileId)) return { error: "Photo not found" };
+  if (!(await clientAllowed(user.id, role))) return { error: "Access to this service is currently suspended" };
+  // eslint-disable-next-line no-control-regex
+  const text = typeof body === "string" ? body.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim() : "";
+  if (!text || text.length > 1000) return { error: "Comments are 1 to 1,000 characters" };
+  const { data, error } = await supabase
+    .from("delivery_comments")
+    .insert({ delivery_id: deliveryId, file_id: fileId, user_id: user.id, body: text })
+    .select("id, created_at")
+    .single();
+  if (error || !data) return { error: "Could not save your comment" };
+  const { data: d } = await supabase.from("deliveries").select("project_id").eq("id", deliveryId).maybeSingle();
+  if (d) revalidateProject(d.project_id, deliveryId);
+  return data;
+}
+
+/** Client: remove their own comment while the studio has not dealt with it. */
+export async function deletePhotoComment(deliveryId: string, commentId: string): Promise<Result> {
+  const { supabase, user } = await session();
+  if (!user) return { error: "Unauthorized" };
+  if (!isUuid(commentId)) return { error: "Comment not found" };
+  const { data, error } = await supabase.from("delivery_comments").delete().eq("id", commentId).eq("user_id", user.id).is("resolved_at", null).select("id");
+  if (error || !data?.length) return { error: "This comment can no longer be removed" };
+  if (isUuid(deliveryId)) {
+    const { data: d } = await supabase.from("deliveries").select("project_id").eq("id", deliveryId).maybeSingle();
+    if (d) revalidateProject(d.project_id, deliveryId);
+  }
+  return {};
+}
+
+/** Staff: mark a client's comment done (or open again). */
+export async function resolvePhotoComment(deliveryId: string, commentId: string, done: boolean): Promise<Result> {
+  const ctx = await staffDelivery(deliveryId);
+  if ("error" in ctx) return { error: ctx.error };
+  if (!isUuid(commentId)) return { error: "Comment not found" };
+  const { data, error } = await ctx.admin
+    .from("delivery_comments")
+    .update({ resolved_at: done ? new Date().toISOString() : null })
+    .eq("id", commentId)
+    .eq("delivery_id", deliveryId)
+    .select("id");
+  if (error || !data?.length) return { error: "Comment not found" };
+  revalidateProject(ctx.delivery.project_id, deliveryId);
+  return {};
 }

@@ -323,3 +323,22 @@ test("only administrators delete photos; it is audited and the counts follow", a
   assert.equal(other.changed, false);
   assert.equal((await db.query(`SELECT count(*)::int c FROM public.delivery_files WHERE id = '${F_B}'`)).rows[0].c, 1);
 });
+
+// ── Migration 050: comments, guest downloads, cover style, share options ────
+
+test("clients comment on their own gallery's photos; staff read all; only the server marks them done", async () => {
+  const db = await setup();
+  const add = (user, file = F1, delivery = D) =>
+    asUser(db, user, () => db.exec(`INSERT INTO public.delivery_comments (delivery_id, file_id, user_id, body) VALUES ('${delivery}', '${file}', '${user}', 'Please brighten this one')`));
+  await add(CLIENT_A);
+  await rejects(add(CLIENT_B), "another client's gallery");
+  await rejects(add(CLIENT_A, F_B, D), "a photo of another gallery");
+  await rejects(asUser(db, CLIENT_A, () => db.exec(`INSERT INTO public.delivery_comments (delivery_id, file_id, user_id, body) VALUES ('${D}', '${F1}', '${CLIENT_A}', '   ')`)), "empty");
+  const count = (user) => asUser(db, user, async () => (await db.query(`SELECT count(*)::int c FROM public.delivery_comments`)).rows[0].c);
+  assert.equal(await count(CLIENT_A), 1);
+  assert.equal(await count(CLIENT_B), 0);
+  assert.equal(await count(STAFF), 1);
+  await rejects(asUser(db, STAFF, () => db.exec(`UPDATE public.delivery_comments SET resolved_at = now()`)), "staff resolve through the server");
+  await rejects(asService(db, () => db.exec(`UPDATE public.deliveries SET cover_style = 'wild' WHERE id = '${D}'`)));
+  await rejects(asService(db, () => db.exec(`INSERT INTO public.delivery_shares (delivery_id, created_by, passcode_hash) VALUES ('${D}', '${STAFF}', 'plaintext')`)), "passwords are only stored hashed");
+});

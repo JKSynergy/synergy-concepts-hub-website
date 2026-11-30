@@ -13,7 +13,9 @@ import { presignUrl, r2Config, type R2Config } from "@/lib/delivery/r2";
 import { deliveryPreviewKey, deliveryThumbKey } from "@/lib/delivery/rules";
 import { openInvoices } from "@/lib/finance/open-invoices";
 import { onlinePaymentCurrencies } from "@/lib/finance/payments";
-import type { Delivery, DeliveryAlbum, DeliveryFileView, DeliveryLock } from "@/lib/types";
+import type { Delivery, DeliveryAlbum, DeliveryComment, DeliveryFileView, DeliveryLock } from "@/lib/types";
+import { cookies } from "next/headers";
+import { shareExpired, unlockCookieName, unlockValid } from "@/lib/delivery/share-password";
 import { readShareToken, shareSecret, shareToken } from "@/lib/delivery/share-token";
 
 type Supa = Awaited<ReturnType<typeof createClient>> | SupabaseClient;
@@ -28,6 +30,13 @@ const SELECTION_COLS = "selection_limit, selection_label, selection_submitted_at
 
 // Columns from migration 048 (client messages), read the same way.
 const MESSAGE_COLS = "client_notified_at, more_time_requested_at";
+// Columns from migration 050.
+const EXTRA_COLS = "guest_downloads, cover_style";
+
+async function extrasOf(supabase: Supa, deliveryId: string) {
+  const { data, error } = await supabase.from("deliveries").select(EXTRA_COLS).eq("id", deliveryId).maybeSingle();
+  return error || !data ? {} : (data as { guest_downloads: boolean; cover_style: "full" | "split" | "title" });
+}
 
 async function selectionOf(supabase: Supa, deliveryId: string) {
   const { data, error } = await supabase.from("deliveries").select(SELECTION_COLS).eq("id", deliveryId).maybeSingle();
@@ -35,7 +44,25 @@ async function selectionOf(supabase: Supa, deliveryId: string) {
   return {
     ...(error || !data ? {} : (data as { selection_limit: number | null; selection_label: string | null; selection_submitted_at: string | null; client_downloaded_at: string | null })),
     ...(msgError || !msg ? {} : (msg as { client_notified_at: string | null; more_time_requested_at: string | null })),
+    ...(await extrasOf(supabase, deliveryId)),
   };
+}
+
+/** Comments on photos: the client's own, or (staff) everyone's with the author's name. */
+async function commentsOf(supabase: Supa, deliveryId: string, isStaff: boolean): Promise<DeliveryComment[] | undefined> {
+  const { data, error } = await supabase
+    .from("delivery_comments")
+    .select("id, file_id, user_id, body, created_at, resolved_at")
+    .eq("delivery_id", deliveryId)
+    .order("created_at")
+    .limit(2000);
+  if (error) return undefined; // before migration 050
+  let names = new Map<string, string>();
+  if (isStaff && data?.length) {
+    const { data: people } = await supabase.from("profiles").select("id, full_name, email").in("id", [...new Set(data.map((c) => c.user_id))]);
+    names = new Map((people ?? []).map((p) => [p.id, p.full_name || p.email || "Client"]));
+  }
+  return (data ?? []).map((c) => ({ id: c.id, file_id: c.file_id, body: c.body, created_at: c.created_at, resolved_at: c.resolved_at, author: isStaff ? names.get(c.user_id) ?? "Client" : undefined }));
 }
 
 /** Count an opening of the gallery (client or share-link guest). Best effort, never blocks the page. */
@@ -296,6 +323,7 @@ export async function loadDeliveryGallery(
     unlinked_invoices: unlinked,
     ...selection,
     views: viewStats,
+    comments: await commentsOf(supabase, deliveryId, viewer.isStaff),
     lock: { ...lock, unlocked: r.downloads_unlocked, canDownload },
     share_path: shareUrl,
     albums: await albumsOf(supabase, deliveryId),
@@ -306,20 +334,32 @@ export async function loadDeliveryGallery(
 /** The guest view behind a share link. Never downloadable. */
 export async function loadSharedGallery(
   admin: SupabaseClient,
-  token: string
-): Promise<{ delivery: Delivery; projectTitle: string; eventDate: string | null } | null> {
+  token: string,
+  opts: { countView?: boolean } = {}
+): Promise<{ delivery: Delivery; projectTitle: string; eventDate: string | null } | { needsPassword: true } | null> {
   const secret = shareSecret();
   const shareId = secret ? readShareToken(token, secret) : null;
-  if (!shareId) return null;
+  if (!shareId || !secret) return null;
   const cfg = r2Config();
-  const { data: share } = await admin.from("delivery_shares").select("delivery_id, revoked_at").eq("id", shareId).maybeSingle();
-  if (!share || share.revoked_at) return null;
+  let { data: share, error: shareError } = await admin
+    .from("delivery_shares")
+    .select("delivery_id, revoked_at, passcode_hash, expires_at")
+    .eq("id", shareId)
+    .maybeSingle();
+  if (shareError) {
+    // Before migration 050: no passwords or end dates.
+    ({ data: share } = await admin.from("delivery_shares").select("delivery_id, revoked_at").eq("id", shareId).maybeSingle());
+  }
+  if (!share || share.revoked_at || shareExpired(share.expires_at)) return null;
+  if (share.passcode_hash && !unlockValid((await cookies()).get(unlockCookieName(shareId))?.value, shareId, share.passcode_hash, secret)) {
+    return { needsPassword: true };
+  }
   const { data: r } = await admin.from("deliveries").select(DELIVERY_COLS).eq("id", share.delivery_id).maybeSingle();
   if (!r || r.status !== "ready" || !r.is_visible_to_client || !r.expires_at || new Date(r.expires_at) <= new Date()) return null;
   const { data: project } = await admin.from("projects").select("title, start_date").eq("id", r.project_id).maybeSingle();
   // The service role sees hidden photos too, so leave them out here.
   const files = await allFiles(admin, { deliveryIds: [r.id], readyOnly: true, visibleOnly: true });
-  await recordView(r.id, "guest");
+  if (opts.countView !== false) await recordView(r.id, "guest");
   // Guests see photos and video posters only; documents and archives stay in the portal.
   const visible = files.filter((f) => f.kind === "image" || f.kind === "video");
   const cover = coverOf(files, r.cover_file_id);
@@ -337,6 +377,7 @@ export async function loadSharedGallery(
       favourites: 0,
       lock: { issued: true, cleared: false, balance: 0, currency: "UGX", payInvoiceId: null, unlocked: false, canDownload: false },
       albums: await albumsOf(admin, r.id),
+      ...(await extrasOf(admin, r.id)),
       files: visible.map((f) => signFile(cfg, f)),
     } as Delivery,
   };

@@ -77,6 +77,12 @@ export async function createDb({ upTo } = {}) {
       GRANT SELECT ON public.delivery_albums TO authenticated;
     `);
   }
+  if (!upTo || upTo >= "050_delivery_extras.sql") {
+    await db.exec(`
+      REVOKE ALL ON public.delivery_comments FROM PUBLIC, anon, authenticated;
+      GRANT SELECT, INSERT, DELETE ON public.delivery_comments TO authenticated;
+    `);
+  }
   if (!upTo || upTo >= "047_delivery_selection_and_views.sql") {
     await db.exec(`
       REVOKE ALL ON public.delivery_view_counts FROM PUBLIC, anon, authenticated;

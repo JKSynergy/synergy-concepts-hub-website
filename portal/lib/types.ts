@@ -150,6 +150,16 @@ export interface DeliveryAlbum {
   cover_file_id?: string | null;
 }
 
+export interface DeliveryComment {
+  id: string;
+  file_id: string;
+  body: string;
+  created_at: string;
+  resolved_at: string | null;
+  /** staff only: who wrote it */
+  author?: string;
+}
+
 export interface Delivery {
   id: string;
   project_id: string;
@@ -183,6 +193,12 @@ export interface Delivery {
   client_notified_at?: string | null;
   /** the client asked the studio for more time */
   more_time_requested_at?: string | null;
+  /** share-link guests may download web-size photos */
+  guest_downloads?: boolean;
+  /** cover layout: full-width photo, photo beside the title, or title over the photo */
+  cover_style?: "full" | "split" | "title";
+  /** comments on photos (client: their own; staff: all) */
+  comments?: DeliveryComment[];
   /** staff: how often the gallery was opened */
   views?: { client: number; guest: number; clientLast: string | null; guestLast: string | null };
   albums?: DeliveryAlbum[];

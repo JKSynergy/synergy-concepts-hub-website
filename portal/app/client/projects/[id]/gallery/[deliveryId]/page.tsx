@@ -4,6 +4,14 @@ import { NavLink as Link } from "@/components/nav-link";
 import DeliveryGallery from "@/components/delivery-gallery";
 import { loadDeliveryGallery } from "@/lib/delivery/load";
 import { isUuid } from "@/lib/security/access";
+import { InstallHint } from "@/components/install-hint";
+import type { Metadata } from "next";
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string; deliveryId: string }> }): Promise<Metadata> {
+  const { id, deliveryId } = await params;
+  // Its own home-screen app that opens this gallery.
+  return isUuid(id) && isUuid(deliveryId) ? { manifest: `/g/open/${id}/${deliveryId}/manifest.webmanifest` } : {};
+}
 
 export default async function ClientGalleryPage({ params }: { params: Promise<{ id: string; deliveryId: string }> }) {
   const { id, deliveryId } = await params;
@@ -23,6 +31,7 @@ export default async function ClientGalleryPage({ params }: { params: Promise<{ 
   return (
     <div className="ux-page ux-page--wide">
       <Link href={`/client/projects/${id}`} className="ux-back">← {project.title}</Link>
+      <InstallHint />
       <DeliveryGallery
         delivery={delivery}
         mode="client"

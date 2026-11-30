@@ -24,6 +24,7 @@ import {
   presignUrl,
   putObject,
   r2Config,
+  deleteKeys,
   type R2Config,
 } from "@/lib/delivery/r2";
 import {
@@ -1204,4 +1205,115 @@ export async function requestMoreTime(deliveryId: string): Promise<Result> {
   });
   revalidateProject(d.project_id, deliveryId);
   return {};
+}
+
+// ── Staff: hide, order and delete photos; album templates ───────────────────
+
+const idList = (ids: unknown, max = 3000): string[] | null =>
+  Array.isArray(ids) && ids.length > 0 && ids.length <= max && ids.every(isUuid) ? [...new Set(ids as string[])] : null;
+
+/** Hide photos from the client and share links (or show them again). Nothing is deleted. */
+export async function setFilesHidden(deliveryId: string, fileIds: string[], hidden: boolean): Promise<Result<{ changed: number }>> {
+  const ctx = await staffDelivery(deliveryId);
+  if ("error" in ctx) return { error: ctx.error };
+  const ids = idList(fileIds);
+  if (!ids) return { error: "Choose some photos first" };
+  let changed = 0;
+  for (let i = 0; i < ids.length; i += 500) {
+    const { data, error } = await ctx.admin
+      .from("delivery_files")
+      .update({ hidden: hidden === true })
+      .eq("delivery_id", deliveryId)
+      .in("id", ids.slice(i, i + 500))
+      .select("id");
+    if (error) return { error: "Could not update the photos (has migration 049 been run?)" };
+    changed += data?.length ?? 0;
+  }
+  revalidateProject(ctx.delivery.project_id, deliveryId);
+  return { changed };
+}
+
+/** Save the order of photos (first to last), as staff arranged them within an album. */
+export async function setFileOrder(deliveryId: string, orderedIds: string[]): Promise<Result> {
+  const ctx = await staffDelivery(deliveryId);
+  if ("error" in ctx) return { error: ctx.error };
+  const ids = idList(orderedIds);
+  if (!ids || ids.length !== orderedIds.length) return { error: "Nothing to arrange" };
+  for (let i = 0; i < ids.length; i += 25) {
+    const results = await Promise.all(
+      ids.slice(i, i + 25).map((id, j) => ctx.admin.from("delivery_files").update({ position: i + j }).eq("delivery_id", deliveryId).eq("id", id))
+    );
+    if (results.some((r) => r.error)) return { error: "Could not save the order (has migration 049 been run?)" };
+  }
+  revalidateProject(ctx.delivery.project_id, deliveryId);
+  return {};
+}
+
+/** Administrators: remove photos from a gallery for good (audited), and their files from storage. */
+export async function deleteDeliveryFiles(deliveryId: string, fileIds: string[]): Promise<Result<{ deleted: number }>> {
+  const s = await requireStaff();
+  if (!s.ok || !s.isAdmin) return { error: "Only administrators can delete photos. You can hide them instead." };
+  const ids = idList(fileIds);
+  if (!isUuid(deliveryId) || !ids) return { error: "Choose some photos first" };
+  const { data, error } = await s.supabase.rpc("delete_delivery_files", { p_delivery_id: deliveryId, p_file_ids: ids });
+  if (error) return { error: "Could not delete the photos (has migration 049 been run?)" };
+  const r = data as { changed?: boolean; deleted?: number; keys?: string[] } | null;
+  if (!r?.changed) return { error: "Those photos were not found in this gallery" };
+  const cfg = r2Config();
+  const { data: d } = await createAdminClient().from("deliveries").select("project_id").eq("id", deliveryId).maybeSingle();
+  // Only keys inside this delivery's folder are ever removed.
+  const prefix = d ? deliveryPrefix(d.project_id, deliveryId) : null;
+  const keys = (r.keys ?? []).filter((k) => prefix && k.startsWith(prefix));
+  if (cfg && keys.length) await deleteKeys(cfg, keys).catch(() => undefined);
+  if (d) revalidateProject(d.project_id, deliveryId);
+  return { deleted: r.deleted ?? 0 };
+}
+
+/** Create albums that do not exist yet (by name), for templates and for copying from another gallery. */
+export async function addAlbums(deliveryId: string, list: { name: string; section: AlbumSection }[]): Promise<Result<{ added: number }>> {
+  const ctx = await staffDelivery(deliveryId);
+  if ("error" in ctx) return { error: ctx.error };
+  if (!Array.isArray(list) || list.length === 0 || list.length > 40) return { error: "No albums to add" };
+  const { data: existing } = await ctx.admin.from("delivery_albums").select("name, position").eq("delivery_id", deliveryId);
+  const have = new Set((existing ?? []).map((a) => a.name.toLowerCase()));
+  let position = (existing ?? []).reduce((m, a) => Math.max(m, a.position), -1) + 1;
+  let added = 0;
+  for (const item of list) {
+    const name = cleanAlbumName(item?.name);
+    if (!name || have.has(name.toLowerCase()) || !isSection(item?.section)) continue;
+    const { error } = await ctx.admin.from("delivery_albums").insert({ delivery_id: deliveryId, name, section: item.section, position: position++ });
+    if (error) return { error: `Could not create "${name}"` };
+    have.add(name.toLowerCase());
+    added++;
+  }
+  revalidateProject(ctx.delivery.project_id, deliveryId);
+  return { added };
+}
+
+/** Recent galleries that have albums, so staff can reuse their album list. */
+export async function listAlbumSources(deliveryId: string): Promise<Result<{ sources: { id: string; title: string; albums: { name: string; section: AlbumSection }[] }[] }>> {
+  const ctx = await staffDelivery(deliveryId);
+  if ("error" in ctx) return { error: ctx.error };
+  const { data: albums } = await ctx.admin
+    .from("delivery_albums")
+    .select("delivery_id, name, section, position")
+    .neq("delivery_id", deliveryId)
+    .order("created_at", { ascending: false })
+    .limit(400);
+  const byDelivery = new Map<string, { name: string; section: AlbumSection; position: number }[]>();
+  for (const a of albums ?? []) {
+    const list = byDelivery.get(a.delivery_id) ?? [];
+    list.push({ name: a.name, section: a.section === "films" ? "films" : "photos", position: a.position });
+    byDelivery.set(a.delivery_id, list);
+  }
+  const ids = [...byDelivery.keys()].slice(0, 15);
+  if (ids.length === 0) return { sources: [] };
+  const { data: rows } = await ctx.admin.from("deliveries").select("id, title, status").in("id", ids).neq("status", "deleted");
+  return {
+    sources: (rows ?? []).map((r) => ({
+      id: r.id,
+      title: r.title,
+      albums: byDelivery.get(r.id)!.sort((a, b) => a.position - b.position).map(({ name, section }) => ({ name, section })),
+    })),
+  };
 }

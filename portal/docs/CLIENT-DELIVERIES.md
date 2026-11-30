@@ -105,6 +105,21 @@ upload, photo grid, single download and Download all.
 - All of these need email set up (`RESEND_API_KEY`); without it nothing is sent
   and the staff gallery says so.
 
+## Photo order, hiding, deleting, album sets (migration 049)
+
+- **Albums → Add a set of albums**: a standard set (Wedding; Introduction or
+  Kukyala; Portrait session) or the same albums as a past gallery. Only albums
+  that are not there yet are added. The standard sets are in
+  `ALBUM_TEMPLATES` in `components/delivery-gallery.tsx`.
+- **Arrange**: open an album tab, choose **Albums**, then **Arrange <album>**.
+  Drag photos (or use the arrows on a phone) and **Save order**. Clients see
+  that order; "All" follows the album order. Photos never arranged sort by name.
+- **Hide selected / Show selected**: hidden photos stay in the gallery for staff
+  (marked HIDDEN) but clients and share links never see them; the database
+  enforces this.
+- **Delete selected** (administrators only, audited as `delivery.files_deleted`)
+  removes the photos and their files from storage for good.
+
 ## How it is built
 
 | Piece | File |

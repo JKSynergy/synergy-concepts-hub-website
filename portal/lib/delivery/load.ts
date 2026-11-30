@@ -75,6 +75,8 @@ type FileRow = {
   height: number | null;
   status: DeliveryFileView["status"];
   album_id: string | null;
+  position?: number | null;
+  hidden?: boolean;
 };
 
 /** What the project still owes, from its issued invoices and settled payments. */
@@ -122,22 +124,37 @@ function signFile(cfg: R2Config | null, f: FileRow): DeliveryFileView {
     width: f.width,
     height: f.height,
     album_id: f.album_id,
+    position: f.position ?? null,
+    hidden: f.hidden === true,
     thumb_url,
     preview_url,
   };
 }
 
-async function allFiles(supabase: Supa, filter: { deliveryIds: string[]; readyOnly?: boolean }): Promise<FileRow[]> {
+// Columns from migration 049; dropped automatically before it is run.
+const ORDER_COLS = ", position, hidden";
+
+async function allFiles(supabase: Supa, filter: { deliveryIds: string[]; readyOnly?: boolean; visibleOnly?: boolean }): Promise<FileRow[]> {
   const out: FileRow[] = [];
+  let cols = FILE_COLS + ORDER_COLS;
   for (let from = 0; from < 20000; from += 1000) {
-    let q = supabase.from("delivery_files").select(FILE_COLS).in("delivery_id", filter.deliveryIds);
-    if (filter.readyOnly) q = q.eq("status", "ready");
-    const { data } = await q.order("relative_path").range(from, from + 999);
+    const query = (c: string) => {
+      let q = supabase.from("delivery_files").select(c).in("delivery_id", filter.deliveryIds);
+      if (filter.readyOnly) q = q.eq("status", "ready");
+      return q.order("relative_path").range(from, from + 999);
+    };
+    let { data, error } = await query(cols);
+    if (error && cols !== FILE_COLS) {
+      cols = FILE_COLS;
+      ({ data, error } = await query(cols));
+    }
     if (!data || data.length === 0) break;
-    out.push(...(data as FileRow[]));
+    out.push(...(data as unknown as FileRow[]));
     if (data.length < 1000) break;
   }
-  return out;
+  // Staff-arranged photos first in their order, the rest by name.
+  out.sort((a, b) => (a.position ?? Infinity) - (b.position ?? Infinity) || (a.relative_path < b.relative_path ? -1 : a.relative_path > b.relative_path ? 1 : 0));
+  return filter.visibleOnly ? out.filter((f) => !f.hidden) : out;
 }
 
 function coverOf(files: FileRow[], coverId: string | null): FileRow | undefined {
@@ -300,7 +317,8 @@ export async function loadSharedGallery(
   const { data: r } = await admin.from("deliveries").select(DELIVERY_COLS).eq("id", share.delivery_id).maybeSingle();
   if (!r || r.status !== "ready" || !r.is_visible_to_client || !r.expires_at || new Date(r.expires_at) <= new Date()) return null;
   const { data: project } = await admin.from("projects").select("title, start_date").eq("id", r.project_id).maybeSingle();
-  const files = await allFiles(admin, { deliveryIds: [r.id], readyOnly: true });
+  // The service role sees hidden photos too, so leave them out here.
+  const files = await allFiles(admin, { deliveryIds: [r.id], readyOnly: true, visibleOnly: true });
   await recordView(r.id, "guest");
   // Guests see photos and video posters only; documents and archives stay in the portal.
   const visible = files.filter((f) => f.kind === "image" || f.kind === "video");

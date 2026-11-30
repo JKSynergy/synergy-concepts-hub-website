@@ -108,6 +108,10 @@ export interface DeliveryFileView {
   /** large view (web size, 2048 px); originals come only from the download actions */
   preview_url: string | null;
   album_id?: string | null;
+  /** staff-set order within its album (null: by name) */
+  position?: number | null;
+  /** staff hid it from the client and share links */
+  hidden?: boolean;
   /** the signed-in viewer hearted it */
   favourite?: boolean;
   /** staff only: how many people hearted it */

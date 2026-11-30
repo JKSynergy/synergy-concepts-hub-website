@@ -10,7 +10,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  addAlbums,
   createAlbum,
+  deleteDeliveryFiles,
+  listAlbumSources,
+  setFileOrder,
+  setFilesHidden,
   deleteAlbum,
   getDeliveryFileLink,
   getDeliveryZipLink,
@@ -82,7 +87,15 @@ export default function DeliveryGallery({
   const filmAlbums = albums.filter((a) => a.section === "films");
 
   // Photos: images with a preview. Films: every video (a placeholder stands in for a missing poster).
-  const photos = useMemo(() => files.filter((f) => f.kind === "image" && f.thumb_url), [files]);
+  // "All" follows the album order, then each album's own order (files arrive sorted by their order within an album).
+  const photos = useMemo(() => {
+    const rank = new Map((d.albums ?? []).map((a, i) => [a.id, i]));
+    const list = files.filter((f) => f.kind === "image" && f.thumb_url);
+    return list
+      .map((f, i) => ({ f, i, r: f.album_id && rank.has(f.album_id) ? rank.get(f.album_id)! : Infinity }))
+      .sort((a, b) => a.r - b.r || a.i - b.i)
+      .map((x) => x.f);
+  }, [files, d.albums]);
   const videos = useMemo(() => (mode === "guest" ? files.filter((f) => f.kind === "video" && f.thumb_url) : files.filter((f) => f.kind === "video")), [files, mode]);
   const others = useMemo(() => files.filter((f) => !photos.includes(f) && f.kind !== "video"), [files, photos]);
   const common = useMemo(() => commonFolder(photos.map((f) => f.relative_path)), [photos]);
@@ -152,6 +165,7 @@ export default function DeliveryGallery({
   const [viewer, setViewer] = useState<{ list: DeliveryFileView[]; index: number; album?: DeliveryAlbum } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [selEdit, setSelEdit] = useState<{ on: boolean; limit: string; label: string } | null>(null);
+  const [arranging, setArranging] = useState(false);
 
   // Opening an album shows that album's cover (chosen by staff, else its first photo).
   const albumCover = activeTab?.album
@@ -587,6 +601,8 @@ export default function DeliveryGallery({
           visible={shown}
           onSelect={setSelected}
           onUpload={canUpload ? (id) => openUpload(id) : undefined}
+          onArrange={activeTab?.album && shown.length > 1 ? () => setArranging(true) : undefined}
+          arrangeLabel={activeTab?.album?.name}
           onDone={() => router.refresh()}
         />
       )}
@@ -833,6 +849,24 @@ export default function DeliveryGallery({
 
       {upload && <UploadDialog projectId={d.project_id} add={upload} onClose={() => setUpload(null)} />}
 
+      {arranging && activeTab?.album && (
+        <ArrangeDialog
+          title={activeTab.album.name}
+          files={shown}
+          onClose={() => setArranging(false)}
+          onSave={async (ids) => {
+            const res = await setFileOrder(d.id, ids);
+            if (res.error) {
+              toast(res.error, "error");
+              return false;
+            }
+            toast(`Order of ${activeTab.album!.name} saved`);
+            router.refresh();
+            return true;
+          }}
+        />
+      )}
+
       {mode === "guest" && <StudioFooter title={d.title} />}
 
       {selEdit && (
@@ -940,7 +974,8 @@ function JustifiedGrid({
           {row.items.map((it) => {
             const f = files[index.get(it.id)!];
             return (
-              <div key={it.id} className={`ux-jitem${selected?.has(f.id) ? " is-selected" : ""}`} style={{ width: it.width }}>
+              <div key={it.id} className={`ux-jitem${selected?.has(f.id) ? " is-selected" : ""}${staff && f.hidden ? " is-hidden" : ""}`} style={{ width: it.width }}>
+                {staff && f.hidden && <span className="ux-jhidden">Hidden</span>}
                 <button
                   type="button"
                   className={`ux-jopen${selected ? " is-picking" : ""}`}
@@ -1158,6 +1193,8 @@ function AlbumOrganiser({
   visible,
   onSelect,
   onUpload,
+  onArrange,
+  arrangeLabel,
   onDone,
 }: {
   delivery: Delivery;
@@ -1166,6 +1203,8 @@ function AlbumOrganiser({
   visible: DeliveryFileView[];
   onSelect: (s: Set<string>) => void;
   onUpload?: (albumId: string) => void;
+  onArrange?: () => void;
+  arrangeLabel?: string;
   onDone: () => void;
 }) {
   const { toast, confirm: askConfirm } = useFeedback();
@@ -1174,9 +1213,47 @@ function AlbumOrganiser({
   const [target, setTarget] = useState<string>(albums[0]?.id ?? "");
   const [busy, setBusy] = useState(false);
   const [renaming, setRenaming] = useState<{ id: string; name: string; section: AlbumSection } | null>(null);
+  const [setChoice, setSetChoice] = useState("");
+  const [sources, setSources] = useState<{ id: string; title: string; albums: { name: string; section: AlbumSection }[] }[] | null>(null);
   useEffect(() => {
     if (!albums.some((a) => a.id === target)) setTarget(albums[0]?.id ?? "");
   }, [albums, target]);
+  useEffect(() => {
+    listAlbumSources(d.id).then((r) => setSources(r.sources ?? [])).catch(() => setSources([]));
+  }, [d.id]);
+
+  async function addSet() {
+    const list = setChoice.startsWith("t:")
+      ? ALBUM_TEMPLATES.find((t) => t.key === setChoice.slice(2))?.albums
+      : sources?.find((x) => x.id === setChoice.slice(2))?.albums;
+    if (!list?.length) return;
+    setBusy(true);
+    const res = await addAlbums(d.id, list);
+    setBusy(false);
+    if (res.error) return toast(res.error, "error");
+    toast(res.added ? `${res.added} album${res.added === 1 ? "" : "s"} added` : "Those albums are already here");
+    setSetChoice("");
+    onDone();
+  }
+
+  async function hide(hidden: boolean) {
+    if (!selected.size) return toast("Click photos to select them first", "error");
+    const ok = await run(() => setFilesHidden(d.id, [...selected], hidden), hidden ? `${selected.size} hidden from the client` : `${selected.size} shown to the client again`);
+    if (ok) onSelect(new Set());
+  }
+
+  async function remove() {
+    if (!selected.size) return toast("Click photos to select them first", "error");
+    const yes = await askConfirm({
+      title: `Delete ${selected.size} photo${selected.size === 1 ? "" : "s"} for good?`,
+      body: "They are removed from the gallery and from storage, and cannot be brought back. To keep them but stop the client seeing them, use Hide instead.",
+      confirmLabel: "Delete for good",
+      destructive: true,
+    });
+    if (!yes) return;
+    const ok = await run(() => deleteDeliveryFiles(d.id, [...selected]), `${selected.size} deleted`);
+    if (ok) onSelect(new Set());
+  }
 
   async function run(fn: () => Promise<{ error?: string }>, ok?: string) {
     setBusy(true);
@@ -1233,6 +1310,25 @@ function AlbumOrganiser({
         <button type="submit" className="ux-btn ux-btn--secondary" disabled={!name.trim()} data-action="create-album">Create album</button>
       </form>
 
+      <div className="ux-org-row">
+        <select className="ux-input" value={setChoice} onChange={(e) => setSetChoice(e.target.value)} aria-label="Add a set of albums" data-field="album-set">
+          <option value="">Add a set of albums…</option>
+          <optgroup label="Standard sets">
+            {ALBUM_TEMPLATES.map((t) => (
+              <option key={t.key} value={`t:${t.key}`}>{t.label}: {t.albums.map((a) => a.name).join(", ")}</option>
+            ))}
+          </optgroup>
+          {sources && sources.length > 0 && (
+            <optgroup label="Same albums as a past gallery">
+              {sources.map((x) => (
+                <option key={x.id} value={`g:${x.id}`}>{x.title}: {x.albums.map((a) => a.name).join(", ")}</option>
+              ))}
+            </optgroup>
+          )}
+        </select>
+        <button type="button" className="ux-btn ux-btn--secondary" onClick={addSet} disabled={busy || !setChoice} data-action="add-album-set">Add albums</button>
+      </div>
+
       {(["photos", "films"] as const).map((sec) => {
         const list = albums.filter((a) => a.section === sec);
         if (list.length === 0) return null;
@@ -1281,8 +1377,18 @@ function AlbumOrganiser({
           <button type="button" className="ux-btn ux-btn--primary" onClick={move} disabled={busy || selected.size === 0}>Move selected</button>
         </span>
       </div>
+      <div className="ux-org-row ux-org-tools">
+        <button type="button" className="ux-textbtn" onClick={() => hide(true)} disabled={busy || selected.size === 0} data-action="hide-selected">Hide selected</button>
+        <button type="button" className="ux-textbtn" onClick={() => hide(false)} disabled={busy || selected.size === 0} data-action="show-selected">Show selected</button>
+        <button type="button" className="ux-textbtn ux-textbtn--danger" onClick={remove} disabled={busy || selected.size === 0} data-action="delete-selected">Delete selected</button>
+        {onArrange && (
+          <button type="button" className="ux-btn ux-btn--secondary" onClick={onArrange} disabled={busy} data-action="arrange">
+            Arrange {arrangeLabel ?? "photos"}
+          </button>
+        )}
+      </div>
       <p className="ux-muted" style={{ fontSize: 13 }}>
-        Upload straight into an album with its Upload link. To regroup photos already here, click them to select, then move them. Clients see Photos albums as tabs and Films albums in the Films part.
+        Upload straight into an album with its Upload link. Click photos to select them, then move, hide or delete them. Open an album tab, then Arrange, to set the order clients see. Hidden photos stay here for you but clients and share links never see them.
       </p>
 
       {renaming && (
@@ -1307,6 +1413,117 @@ function AlbumOrganiser({
         </Dialog>
       )}
     </section>
+  );
+}
+
+// ── Standard album sets ─────────────────────────────────────────────────────
+const ALBUM_TEMPLATES: { key: string; label: string; albums: { name: string; section: AlbumSection }[] }[] = [
+  {
+    key: "wedding",
+    label: "Wedding",
+    albums: [
+      { name: "Makeover", section: "photos" },
+      { name: "Ceremony", section: "photos" },
+      { name: "Reception", section: "photos" },
+      { name: "Couple", section: "photos" },
+      { name: "Family", section: "photos" },
+      { name: "Highlights", section: "films" },
+      { name: "Feature film", section: "films" },
+      { name: "Full video", section: "films" },
+    ],
+  },
+  {
+    key: "introduction",
+    label: "Introduction or Kukyala",
+    albums: [
+      { name: "Makeover", section: "photos" },
+      { name: "Arrival", section: "photos" },
+      { name: "Ceremony", section: "photos" },
+      { name: "Couple", section: "photos" },
+      { name: "Family", section: "photos" },
+      { name: "Highlights", section: "films" },
+      { name: "Full video", section: "films" },
+    ],
+  },
+  {
+    key: "portraits",
+    label: "Portrait session",
+    albums: [
+      { name: "Portraits", section: "photos" },
+      { name: "Highlights", section: "films" },
+    ],
+  },
+];
+
+// ── Arrange photos (drag, or the arrows on a phone) ─────────────────────────
+function ArrangeDialog({ title, files, onSave, onClose }: { title: string; files: DeliveryFileView[]; onSave: (ids: string[]) => Promise<boolean>; onClose: () => void }) {
+  const [order, setOrder] = useState(files);
+  const [dragging, setDragging] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
+  const move = (from: number, to: number) =>
+    setOrder((list) => {
+      if (to < 0 || to >= list.length || from === to) return list;
+      const next = [...list];
+      const [x] = next.splice(from, 1);
+      next.splice(to, 0, x);
+      return next;
+    });
+  return (
+    <Dialog onClose={onClose} labelledBy="arr-title" fullscreen>
+      <div className="ux-arr">
+        <header className="ux-arr-head">
+          <h3 id="arr-title">Arrange {title}</h3>
+          <span className="ux-muted">Drag photos into the order your client should see them, or use the arrows.</span>
+          <span className="ux-arr-actions">
+            <button type="button" className="ux-btn ux-btn--secondary" onClick={() => setOrder([...files].sort((a, b) => (a.relative_path < b.relative_path ? -1 : 1)))}>By file name</button>
+            <button type="button" className="ux-btn ux-btn--secondary" onClick={onClose}>Cancel</button>
+            <button
+              type="button"
+              className="ux-btn ux-btn--primary"
+              disabled={saving}
+              data-action="save-order"
+              onClick={async () => {
+                setSaving(true);
+                const ok = await onSave(order.map((f) => f.id));
+                setSaving(false);
+                if (ok) onClose();
+              }}
+            >
+              {saving ? "Saving…" : "Save order"}
+            </button>
+          </span>
+        </header>
+        <ol className="ux-arr-grid">
+          {order.map((f, i) => (
+            <li
+              key={f.id}
+              draggable
+              className={dragging === i ? "is-dragging" : ""}
+              onDragStart={(e) => {
+                setDragging(i);
+                e.dataTransfer.effectAllowed = "move";
+              }}
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (dragging !== null && dragging !== i) {
+                  move(dragging, i);
+                  setDragging(i);
+                }
+              }}
+              onDragEnd={() => setDragging(null)}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={f.thumb_url ?? ""} alt={fileName(f.relative_path)} draggable={false} />
+              <span className="ux-arr-num">{i + 1}</span>
+              <span className="ux-arr-arrows">
+                <button type="button" onClick={() => move(i, i - 1)} disabled={i === 0} aria-label="Earlier">←</button>
+                <button type="button" onClick={() => move(i, i + 1)} disabled={i === order.length - 1} aria-label="Later">→</button>
+              </span>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </Dialog>
   );
 }
 

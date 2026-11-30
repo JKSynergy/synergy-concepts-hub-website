@@ -976,3 +976,23 @@ html[data-theme="dark"] .ux-dialog--full { box-shadow: none; }
 .ux-gal-studio > div:first-child { max-width: 520px; }
 .ux-gal-studio-name { font: 600 26px/1.15 var(--ux-f-display); color: var(--ux-strong); letter-spacing: -.01em; margin: 4px 0 6px; }
 .ux-gal-studio-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+
+/* Hidden photos (staff), album sets, arrange dialog */
+.ux-jitem.is-hidden img { opacity: .38; filter: grayscale(.6); }
+.ux-jhidden { position: absolute; top: 6px; left: 6px; z-index: 2; padding: 3px 8px; background: rgba(0,0,0,.72); color: #fff; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; pointer-events: none; }
+.ux-org-tools { gap: 18px; align-items: center; }
+.ux-org-tools .ux-btn { margin-left: auto; }
+.ux-arr { display: flex; flex-direction: column; height: 100%; min-height: 0; padding: 18px 20px; color: #f2f2f2; }
+.ux-arr-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding-bottom: 14px; border-bottom: 1px solid rgba(255,255,255,.14); }
+.ux-arr-head h3 { font: 600 20px/1.2 var(--ux-f-display); color: #fff; }
+.ux-arr-head .ux-muted { color: rgba(255,255,255,.62); }
+.ux-arr-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-left: auto; }
+.ux-arr-grid { list-style: none; margin: 0; padding: 16px 0; flex: 1 1 auto; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; align-content: start; }
+.ux-arr-grid li { position: relative; aspect-ratio: 1; background: #1b1c21; cursor: grab; user-select: none; }
+.ux-arr-grid li.is-dragging { opacity: .35; outline: 2px dashed var(--ux-orange); }
+.ux-arr-grid img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+.ux-arr-num { position: absolute; top: 0; left: 0; padding: 2px 7px; background: rgba(0,0,0,.7); color: #fff; font-size: 12px; font-weight: 600; }
+.ux-arr-arrows { position: absolute; right: 0; bottom: 0; display: flex; }
+.ux-arr-arrows button { width: 32px; height: 30px; border: 0; border-radius: 0; background: rgba(0,0,0,.66); color: #fff; font-size: 15px; cursor: pointer; }
+.ux-arr-arrows button:disabled { opacity: .3; cursor: default; }
+.ux-arr-arrows button:not(:disabled):hover { background: var(--ux-orange); }

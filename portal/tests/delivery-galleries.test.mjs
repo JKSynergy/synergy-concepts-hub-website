@@ -291,3 +291,35 @@ test("view counts are written by the server only and read by staff only", async 
   await rejects(asUser(db, CLIENT_A, () => db.exec(`SELECT public.record_delivery_view('${D}', 'guest')`)), "clients cannot inflate counts");
   await rejects(asService(db, () => db.exec(`SELECT public.record_delivery_view('${D}', 'robot')`)));
 });
+
+// ── Migration 049: order, hidden photos, deleting photos ────────────────────
+
+test("hidden photos disappear for the client but not for staff", async () => {
+  const db = await setup();
+  await asService(db, () => db.exec(`UPDATE public.delivery_files SET hidden = true WHERE id = '${F1}'`));
+  const ids = (user) => asUser(db, user, async () => (await db.query(`SELECT id FROM public.delivery_files WHERE delivery_id = '${D}'`)).rows.map((r) => r.id));
+  assert.ok(!(await ids(CLIENT_A)).includes(F1), "client cannot see it");
+  assert.ok((await ids(STAFF)).includes(F1), "staff can");
+  await rejects(asService(db, () => db.exec(`UPDATE public.delivery_files SET position = -1 WHERE id = '${F1}'`)));
+});
+
+test("only administrators delete photos; it is audited and the counts follow", async () => {
+  const db = await setup();
+  const del = (user) => asUser(db, user, async () => (await db.query(`SELECT public.delete_delivery_files('${D}', ARRAY['${F1}']::uuid[]) r`)).rows[0].r);
+  await rejects(del(STAFF), "staff cannot");
+  await rejects(del(CLIENT_A), "clients cannot");
+  const before = (await db.query(`SELECT file_count FROM public.deliveries WHERE id = '${D}'`)).rows[0].file_count;
+  await asService(db, () => db.exec(`INSERT INTO public.delivery_favourites (user_id, file_id, delivery_id) VALUES ('${CLIENT_A}', '${F1}', '${D}')`));
+  const r = await del(ADMIN);
+  assert.equal(r.changed, true);
+  assert.equal(r.deleted, 1);
+  assert.ok(r.keys.length >= 1 && r.keys.every((k) => k.startsWith(pre(PROJECT_A, D))), "returns only this delivery's keys");
+  assert.equal((await db.query(`SELECT count(*)::int c FROM public.delivery_files WHERE id = '${F1}'`)).rows[0].c, 0);
+  assert.equal((await db.query(`SELECT count(*)::int c FROM public.delivery_favourites WHERE file_id = '${F1}'`)).rows[0].c, 0, "favourites go too");
+  assert.equal((await db.query(`SELECT file_count FROM public.deliveries WHERE id = '${D}'`)).rows[0].file_count, before - 1);
+  assert.equal((await db.query(`SELECT count(*)::int c FROM public.audit_logs WHERE action = 'delivery.files_deleted'`)).rows[0].c, 1);
+  // A file of another delivery is never touched.
+  const other = await asUser(db, ADMIN, async () => (await db.query(`SELECT public.delete_delivery_files('${D}', ARRAY['${F_B}']::uuid[]) r`)).rows[0].r);
+  assert.equal(other.changed, false);
+  assert.equal((await db.query(`SELECT count(*)::int c FROM public.delivery_files WHERE id = '${F_B}'`)).rows[0].c, 1);
+});

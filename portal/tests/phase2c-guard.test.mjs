@@ -204,3 +204,22 @@ test("057-059 runner: refuses another project, a missing write confirmation, and
   assert.deepEqual(diffFingerprints(a, { t: { cols: "id:uuid", n: 2, h: "x" } }), ["t: rows 1 -> 2"]);
   assert.deepEqual(diffFingerprints(a, {}), ["t: table removed"]);
 });
+
+// ── Migrations 060–062 runner (Phase 4): refuses before connecting ─────────────────
+test("060-062 runner: one migration at a time only; refuses another project, a missing confirmation or snapshot", async () => {
+  const { runMigrations060to062, DEV_REF: RUNNER_REF } = await import("../scripts/apply-migrations-060-062.mjs");
+  assert.equal(RUNNER_REF, DEV_REF);
+  const keys = { NEXT_PUBLIC_SUPABASE_ANON_KEY: "sb_publishable_abcdefghijklmnop", SUPABASE_SERVICE_ROLE_KEY: "sb_secret_abcdefghijklmnop" };
+  const dev = { ...keys, PHASE2C_DEV_PROJECT_REF: DEV_REF, NEXT_PUBLIC_SUPABASE_URL: `https://${DEV_REF}.supabase.co`,
+    PHASE2C_DB_URL: `postgresql://postgres:pw@db.${DEV_REF}.supabase.co:5432/postgres` };
+  await assert.rejects(runMigrations060to062({ env: { ...dev, NEXT_PUBLIC_SUPABASE_URL: "https://abcdefghijklmnopqrst.supabase.co" }, mode: "verify-only" }), GuardError);
+  await assert.rejects(runMigrations060to062({ env: { ...dev, PHASE2C_DB_URL: "postgresql://u:p@db.abcdefghijklmnopqrst.supabase.co:5432/postgres" }, mode: "verify-only" }), GuardError);
+  // There is no "apply all" mode: the approval requires one migration at a time.
+  await assert.rejects(runMigrations060to062({ env: { ...dev, PHASE2C_CONFIRM_DEV_WRITES: DEV_REF }, mode: "apply" }), /one migration at a time/);
+  await assert.rejects(runMigrations060to062({ env: dev, mode: "one" }), /PHASE2C_CONFIRM_DEV_WRITES/);
+  await assert.rejects(runMigrations060to062({ env: { ...dev, PHASE2C_CONFIRM_DEV_WRITES: DEV_REF }, mode: "one" }), /--snapshot/);
+  // No migration 063 (email digest) exists in the repository.
+  const { existsSync, readdirSync } = await import("node:fs");
+  assert.ok(!readdirSync(new URL("../supabase/migrations/", import.meta.url)).some((f) => f.startsWith("063")), "063 must not exist");
+  assert.ok(existsSync(new URL("../supabase/migrations/down/062_activity_functions.down.sql", import.meta.url)));
+});

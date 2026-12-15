@@ -64,12 +64,12 @@ export default function AddClientForm() {
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} className="ux-btn ux-btn--primary">
-        Add client
+        Add client account
       </button>
       {open && (
     <Dialog onClose={close} labelledBy="add-client-title">
       <>
-        <h3 id="add-client-title">Add a client</h3>
+        <h3 id="add-client-title">Add a client account</h3>
         <p className="ux-desc">Creates the account now with a temporary password you share securely.</p>
 
         {created ? (

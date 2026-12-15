@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useFeedback } from "@/components/ux/feedback";
 import { EmptyState } from "@/components/ux/primitives";
@@ -14,6 +14,7 @@ export default function ContactsSection({ orgId, contacts, canEdit }: { orgId: s
   const router = useRouter();
   const { toast, confirm: askConfirm } = useFeedback();
   const [showArchived, setShowArchived] = useState(false);
+  const [, startUpdate] = useTransition();
   const active = contacts.filter((c) => !c.archived_at);
   const archived = contacts.filter((c) => c.archived_at);
 
@@ -28,12 +29,14 @@ export default function ContactsSection({ orgId, contacts, canEdit }: { orgId: s
       });
       if (!ok) return;
     }
-    const res = await setContactArchived(c.id, orgId, archiving);
-    if (res.error) toast(res.error, "error");
-    else {
-      toast(archiving ? "Contact archived." : "Contact restored.");
-      router.refresh();
-    }
+    startUpdate(async () => {
+      const res = await setContactArchived(c.id, orgId, archiving);
+      if (res.error) toast(res.error, "error");
+      else {
+        toast(archiving ? "Contact archived." : "Contact restored.");
+        router.refresh();
+      }
+    });
   }
 
   const table = (rows: ContactRow[], isArchived: boolean) => (

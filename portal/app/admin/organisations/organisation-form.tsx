@@ -70,7 +70,7 @@ export function DuplicateReview({
       </div>
       <div className="ux-dupes">
         {duplicates.map((d) => (
-          <Link key={d.id} href={`/admin/organisations/${d.id}`} className="ux-row">
+          <Link key={d.id} href={`/admin/organisations/${d.id}`} className="ux-row ux-row--plain">
             <span className="ux-row-main">
               {d.name}
               <small>

@@ -84,7 +84,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
       <PageHeader
         eyebrow="Client account"
         title={displayName}
-        description={[client.company_name ? client.full_name : null, client.email, client.phone].filter(Boolean).join(" · ")}
+        description={[client.company_name ? client.full_name : null, client.email, client.phone].filter((v) => v && v !== displayName).join(" · ")}
         actions={canWrite ? <ClientActions client={client} /> : undefined}
       />
 

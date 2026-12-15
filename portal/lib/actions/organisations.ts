@@ -36,7 +36,8 @@ function safeError(e: { code?: string; message?: string } | null, fallback: stri
   if (e?.code && SAFE_CODES.has(e.code) && e.message && e.message.length < 200 && !e.message.includes("constraint")) {
     return e.message;
   }
-  if (e) console.error("organisations action failed", e.code ?? "unknown");
+  // Server log only: code and message, never the error detail (it can contain row values).
+  if (e) console.error("organisations action failed", e.code ?? "unknown", (e.message ?? "").slice(0, 200));
   return fallback;
 }
 

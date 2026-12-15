@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Dialog } from "@/components/ux/dialog";
 import { useFeedback } from "@/components/ux/feedback";
@@ -42,7 +42,7 @@ export default function ContactForm({
   const router = useRouter();
   const { toast } = useFeedback();
   const [open, setOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [saving, startSaving] = useTransition();
   const [error, setError] = useState("");
   const v = initial;
   const fixedOrg = v?.organization_id ?? orgId ?? null;
@@ -52,17 +52,18 @@ export default function ContactForm({
     const raw: Record<string, unknown> = {};
     for (const [k, val] of fd.entries()) if (typeof val === "string") raw[k] = val;
     const org = fixedOrg ?? String(raw.organization_id ?? "");
-    setSaving(true);
     setError("");
-    const res = await saveContact(v?.id ?? null, org, raw);
-    setSaving(false);
-    if (res.error) {
-      setError(res.error);
-      return;
-    }
-    toast(v ? "Contact saved." : "Contact added.");
-    setOpen(false);
-    router.refresh();
+    // Inside a transition, the page revalidated by the action is applied together with the result.
+    startSaving(async () => {
+      const res = await saveContact(v?.id ?? null, org, raw);
+      if (res.error) {
+        setError(res.error);
+        return;
+      }
+      toast(v ? "Contact saved." : "Contact added.");
+      setOpen(false);
+      router.refresh();
+    });
   }
 
   return (

@@ -66,12 +66,12 @@ export default function InviteForm() {
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} className="ux-btn ux-btn--secondary">
-        Invite client
+        Invite by email
       </button>
       {open && (
     <Dialog onClose={() => setOpen(false)} labelledBy="invite-client-title">
       <>
-        <h3 id="invite-client-title">Invite a client</h3>
+        <h3 id="invite-client-title">Invite a client by email</h3>
         <p className="ux-desc">
           Sends an email with an &quot;Accept invitation&quot; link. The client sets their password from that link, then
           signs in here.

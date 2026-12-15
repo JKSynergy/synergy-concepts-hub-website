@@ -187,7 +187,7 @@ export default async function OrganisationPage({ params }: { params: Promise<{ i
         <Section title="Merged records">
           <div>
             {(mergedFrom ?? []).map((m) => (
-              <Link key={m.id} href={`/admin/organisations/${m.id}`} className="ux-row">
+              <Link key={m.id} href={`/admin/organisations/${m.id}`} className="ux-row ux-row--plain">
                 <span className="ux-row-main">{m.name}<small>Merged into this organisation</small></span>
               </Link>
             ))}
@@ -202,7 +202,7 @@ export default async function OrganisationPage({ params }: { params: Promise<{ i
           ) : (
             <div>
               {history.map((h) => (
-                <div key={h.id} className="ux-row">
+                <div key={h.id} className="ux-row ux-row--plain">
                   <span className="ux-row-main">
                     {AUDIT_LABELS[h.action] ?? h.action}
                     <small>

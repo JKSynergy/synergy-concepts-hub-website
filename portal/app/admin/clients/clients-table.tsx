@@ -50,14 +50,14 @@ export default function ClientsTable({ rows, showFinancial, readOnly = false }: 
         />
         <span className="ux-muted" style={{ fontSize: 13 }}>
           {q.trim()
-            ? `${filtered.length} of ${rows.length} client${rows.length === 1 ? "" : "s"}`
-            : `${rows.length} client${rows.length === 1 ? "" : "s"}`}
+            ? `${filtered.length} of ${rows.length} client account${rows.length === 1 ? "" : "s"}`
+            : `${rows.length} client account${rows.length === 1 ? "" : "s"}`}
         </span>
       </div>
 
       {rows.length === 0 ? (
         <EmptyState
-          title="No clients yet."
+          title="No client accounts yet."
           action={
             !readOnly ? (
               <div className="ux-rowactions" style={{ gap: 10 }}>
@@ -67,7 +67,7 @@ export default function ClientsTable({ rows, showFinancial, readOnly = false }: 
             ) : undefined
           }
         >
-          Add your first client or invite someone to access the portal.
+          Add the first client account, or invite someone by email to use the portal.
         </EmptyState>
       ) : filtered.length === 0 ? (
         <EmptyState title="No matches">Nothing matches “{q}”. Try a name, company or email.</EmptyState>

@@ -1071,3 +1071,7 @@ html[data-theme="dark"] .ux-dialog--full { box-shadow: none; }
 .ux-formgrid .ux-formsec { grid-column: 1 / -1; margin: 8px 0 -4px; padding-top: 12px; border-top: 1px solid var(--ux-line); font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--ux-strong); }
 .ux-formgrid .ux-formsec:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
 .ux-dupes { border-top: 1px solid var(--ux-line); }
+/* Rows without the 120px label column: main text and an end column. */
+.ux-row.ux-row--plain { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+/* Rows that start with a checkbox: checkbox, main text, end column. */
+.ux-row.ux-row--pick { grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; cursor: pointer; }

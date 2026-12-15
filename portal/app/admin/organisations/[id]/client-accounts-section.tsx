@@ -59,7 +59,7 @@ export default function ClientAccountsSection({
       ) : (
         <div>
           {linked.map((a) => (
-            <div key={a.id} className="ux-row" style={{ alignItems: "center" }}>
+            <div key={a.id} className="ux-row ux-row--plain">
               <Link href={`/admin/clients/${a.id}`} className="ux-row-main">
                 {a.label}
                 <small>{a.email}{a.archived ? " · archived account" : ""}</small>

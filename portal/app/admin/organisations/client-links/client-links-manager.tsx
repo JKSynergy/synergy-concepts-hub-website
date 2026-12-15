@@ -81,11 +81,11 @@ function GroupCard({ group, organisations }: { group: CandidateGroup; organisati
       </div>
       <div style={{ padding: "8px 16px 16px" }}>
         {group.accounts.map((a) => (
-          <label key={a.id} className="ux-row" style={{ gap: 12, alignItems: "center", cursor: "pointer" }}>
+          <label key={a.id} className="ux-row ux-row--pick">
             <input type="checkbox" checked={selected.includes(a.id)} onChange={() => toggle(a.id)} aria-label={`Include ${a.name ?? a.email}`} />
             <span className="ux-row-main">
               {a.name ?? a.email}
-              <small>{[a.email, a.phone, a.archived ? "archived account" : null].filter(Boolean).join(" · ")}</small>
+              <small>{[a.name ? a.email : null, a.phone, a.archived ? "archived account" : null].filter(Boolean).join(" · ") || "No name on the account"}</small>
             </span>
             <Link href={`/admin/clients/${a.id}`} className="ux-row-end ux-textbtn">View account</Link>
           </label>

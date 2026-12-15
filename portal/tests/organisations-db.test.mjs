@@ -307,7 +307,9 @@ test("down migrations remove 053, 052 and 051 cleanly and leave client accounts 
     const org = await save(db, { name: "Serena Hotels" });
     await db.query("SELECT public.link_client_to_organization($1, $2)", [ids.c1, org]);
   });
-  for (const f of ["053_organisation_functions", "052_organisations_and_contacts", "051_business_units"]) {
+  // Later migrations that build on these tables are reversed first.
+  for (const f of ["056_enquiry_safeguards", "055_sales_lead_functions", "054_sales_leads",
+    "053_organisation_functions", "052_organisations_and_contacts", "051_business_units"]) {
     await db.exec(readFileSync(new URL(`../supabase/migrations/down/${f}.down.sql`, import.meta.url), "utf8"));
   }
   const left = await one(db, `SELECT

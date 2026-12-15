@@ -96,6 +96,16 @@ export async function createDb({ upTo } = {}) {
       GRANT SELECT ON public.organizations, public.organization_businesses, public.organization_contacts TO authenticated;
     `);
   }
+  if (!upTo || upTo >= "054_sales_leads.sql") {
+    await db.exec(`
+      REVOKE ALL ON public.sales_leads, public.sales_lead_businesses, public.sales_lead_history
+        FROM PUBLIC, anon, authenticated;
+      GRANT SELECT ON public.sales_leads, public.sales_lead_businesses, public.sales_lead_history TO authenticated;
+    `);
+  }
+  if (!upTo || upTo >= "056_enquiry_safeguards.sql") {
+    await db.exec("REVOKE DELETE, TRUNCATE ON public.leads FROM authenticated, anon;");
+  }
   if (!upTo || upTo >= "047_delivery_selection_and_views.sql") {
     await db.exec(`
       REVOKE ALL ON public.delivery_view_counts FROM PUBLIC, anon, authenticated;

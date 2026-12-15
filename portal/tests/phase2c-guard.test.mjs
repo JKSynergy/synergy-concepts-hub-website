@@ -159,3 +159,48 @@ test("snapshot: refuses before connecting when the environment is missing or poi
   const mixed = snapshotEnv({ ...keys, NEXT_PUBLIC_SUPABASE_URL: `https://${DEV_REF}.supabase.co`, PHASE2C_DB_URL: "postgresql://u:p@db.abcdefghijklmnopqrst.supabase.co:5432/postgres" });
   await assert.rejects(snapshotDev({ env: mixed }), (e) => e instanceof GuardError);
 });
+
+// ── Migrations 057–059 runner (Phase 3): refuses before connecting ─────────────────
+test("057-059 runner: refuses another project, a missing write confirmation, and a missing, stale or altered snapshot", async () => {
+  const { runMigrations057to059, verifySnapshot, diffFingerprints, DEV_REF: RUNNER_REF } = await import("../scripts/apply-migrations-057-059.mjs");
+  const { mkdtempSync, writeFileSync: write, mkdirSync: mkdir, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join: pjoin } = await import("node:path");
+  const { createHash } = await import("node:crypto");
+  assert.equal(RUNNER_REF, DEV_REF);
+  const keys = { NEXT_PUBLIC_SUPABASE_ANON_KEY: "sb_publishable_abcdefghijklmnop", SUPABASE_SERVICE_ROLE_KEY: "sb_secret_abcdefghijklmnop" };
+  const dev = { ...keys, PHASE2C_DEV_PROJECT_REF: DEV_REF, NEXT_PUBLIC_SUPABASE_URL: `https://${DEV_REF}.supabase.co`,
+    PHASE2C_DB_URL: `postgresql://postgres:pw@db.${DEV_REF}.supabase.co:5432/postgres` };
+  // Another project, or a database URL for another project.
+  await assert.rejects(runMigrations057to059({ env: { ...dev, NEXT_PUBLIC_SUPABASE_URL: "https://abcdefghijklmnopqrst.supabase.co" }, mode: "verify-only" }), GuardError);
+  await assert.rejects(runMigrations057to059({ env: { ...dev, PHASE2C_DB_URL: "postgresql://u:p@db.abcdefghijklmnopqrst.supabase.co:5432/postgres" }, mode: "verify-only" }), GuardError);
+  // Applying without the typed confirmation, or without a snapshot.
+  await assert.rejects(runMigrations057to059({ env: dev, mode: "one" }), /PHASE2C_CONFIRM_DEV_WRITES/);
+  await assert.rejects(runMigrations057to059({ env: { ...dev, PHASE2C_CONFIRM_DEV_WRITES: DEV_REF }, mode: "one" }), /--snapshot/);
+
+  const dir = mkdtempSync(pjoin(tmpdir(), "snap-"));
+  try {
+    mkdir(pjoin(dir, "data"));
+    const body = "[]";
+    write(pjoin(dir, "data", "x.json"), body);
+    const sha = createHash("sha256").update(body).digest("hex");
+    const manifest = (takenAt, ref = DEV_REF, s = sha) => write(pjoin(dir, "manifest.json"), JSON.stringify({ projectRef: ref, takenAt, files: [{ file: "data/x.json", sha256: s, rows: 0 }] }));
+    const now = Date.parse("2026-12-15T12:00:00Z");
+    manifest("2026-12-15T09:00:00Z");
+    assert.equal(verifySnapshot(dir, DEV_REF, now).projectRef, DEV_REF);
+    manifest("2026-12-15T05:00:00Z");
+    assert.throws(() => verifySnapshot(dir, DEV_REF, now), /7\.0 h old/);
+    manifest("2026-12-15T09:00:00Z", "abcdefghijklmnopqrst");
+    assert.throws(() => verifySnapshot(dir, DEV_REF, now), /not outuocpsotiozkpyksex/);
+    manifest("2026-12-15T09:00:00Z", DEV_REF, "0".repeat(64));
+    assert.throws(() => verifySnapshot(dir, DEV_REF, now), /changed since it was taken/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  // Any change to an existing table is reported.
+  const a = { t: { cols: "id:uuid", n: 1, h: "x" } };
+  assert.deepEqual(diffFingerprints(a, a), []);
+  assert.deepEqual(diffFingerprints(a, { t: { cols: "id:uuid", n: 1, h: "y" } }), ["t: content changed"]);
+  assert.deepEqual(diffFingerprints(a, { t: { cols: "id:uuid", n: 2, h: "x" } }), ["t: rows 1 -> 2"]);
+  assert.deepEqual(diffFingerprints(a, {}), ["t: table removed"]);
+});

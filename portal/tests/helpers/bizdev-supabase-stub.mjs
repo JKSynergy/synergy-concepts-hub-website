@@ -39,7 +39,9 @@ export async function createClient() {
       const args = keys.map((k, i) => `${k} => $${i + 1}`).join(", ");
       const values = keys.map((k) => {
         const v = params[k];
-        return v !== null && typeof v === "object" && !Array.isArray(v) ? JSON.stringify(v) : v;
+        // Objects and arrays of objects are jsonb parameters; arrays of strings are text[].
+        const json = v !== null && typeof v === "object" && (k === "p" || !Array.isArray(v) || v.some((x) => x !== null && typeof x === "object"));
+        return json ? JSON.stringify(v) : v;
       });
       try {
         const r = await asCaller(() => _db.query(`SELECT * FROM public.${name}(${args})`, values));
@@ -47,7 +49,7 @@ export async function createClient() {
         const scalar = cols.length === 1 && cols[0] === name;
         return { data: scalar ? r.rows[0]?.[name] ?? null : r.rows, error: null };
       } catch (e) {
-        return { data: null, error: { code: e.code, message: e.message } };
+        return { data: null, error: { code: e.code, message: e.message, details: e.detail ?? null } };
       }
     },
   };

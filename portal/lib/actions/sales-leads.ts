@@ -37,6 +37,8 @@ const CONSTRAINT_MESSAGES: Record<string, string> = {
   sales_leads_budget_amounts: "Check the budget: amounts need a currency and an estimated or confirmed budget.",
   sales_leads_contact_needs_org: "Link an organisation before choosing its contacts.",
   sales_leads_override_has_reason: "Explain why you are overriding the fit band.",
+  // Phase 3 (migration 059): a converted business stays on its lead.
+  opportunities_lead_business_fk: "A business that already has an opportunity cannot be removed from this lead.",
 };
 
 // Messages raised by our own database functions are written for people; any

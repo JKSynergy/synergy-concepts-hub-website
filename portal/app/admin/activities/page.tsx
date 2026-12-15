@@ -79,8 +79,8 @@ export default async function ActivitiesPage({ searchParams }: { searchParams: P
             style={{ padding: "0 0 10px", fontSize: 14, color: view === v.id ? "var(--ux-ink)" : "var(--ux-muted)", fontWeight: view === v.id ? 600 : 400,
               boxShadow: view === v.id ? "inset 0 -2px 0 var(--ux-orange)" : undefined, whiteSpace: "nowrap" }}>
             {v.label}
-            {v.id === "mine" && (mineDue.count ?? 0) > 0 ? <span className="ux-count">{mineDue.count}</span> : null}
-            {v.id === "notices" && (unread ?? 0) > 0 ? <span className="ux-count">{unread} new</span> : null}
+            {v.id === "mine" && (mineDue.count ?? 0) > 0 ? <><span className="ux-count" aria-hidden="true">{mineDue.count}</span><span className="ux-visually-hidden">, {mineDue.count} due today or overdue</span></> : null}
+            {v.id === "notices" && (unread ?? 0) > 0 ? <><span className="ux-count" aria-hidden="true">{unread} new</span><span className="ux-visually-hidden">, {unread} unread</span></> : null}
           </Link>
         ))}
       </nav>

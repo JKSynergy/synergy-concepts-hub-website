@@ -141,26 +141,47 @@ export function sortTimeline(rows: ActivityRow[]): ActivityRow[] {
   return [...planned, ...rest];
 }
 
-export type Summary = {
+/** Columns returned by the activity_summaries RPC (migration 062). */
+type SummaryRow = {
   record_id: string;
   next_activity_id: string | null;
   next_subject: string | null;
   next_due_at: string | null;
   next_due_on: string | null;
-  next_due_time: string | null;
+  next_owner: string | null;
   open_count: number;
   overdue_count: number;
   last_activity_id: string | null;
-  last_subject: string | null;
   last_kind: string | null;
-  last_at: string | null;
+  last_occurred_at: string | null;
 };
 
-/** Next follow-up and last interaction per lead or opportunity, for the lists (A16). */
+/** A summary row plus the next follow-up's time and the last interaction's subject. */
+export type Summary = SummaryRow & {
+  next_due_time: string | null;
+  last_subject: string | null;
+};
+
+/**
+ * Next follow-up and last interaction per lead or opportunity, for the lists (A16). The RPC
+ * returns the ids; the due time and the last subject are read from `activities` (RLS-checked)
+ * so a timed follow-up turns overdue at its time, not at the end of the day.
+ */
 export async function loadSummaries(supabase: Supa, kind: "opportunity" | "sales_lead", ids: string[]): Promise<Map<string, Summary>> {
   if (ids.length === 0) return new Map();
   const { data } = await supabase.rpc("activity_summaries", { p_kind: kind, p_ids: ids.slice(0, 2000) });
-  return new Map(((data ?? []) as Summary[]).map((s) => [s.record_id, s]));
+  const rows = (data ?? []) as SummaryRow[];
+  const wanted = [...new Set(rows.flatMap((r) => [r.next_activity_id, r.last_activity_id]).filter((v): v is string => !!v))];
+  const detail = new Map<string, { subject: string; due_time: string | null }>();
+  for (let i = 0; i < wanted.length; i += 500) {
+    const { data: acts } = await supabase.from("activities").select("id, subject, due_time").in("id", wanted.slice(i, i + 500));
+    for (const a of (acts ?? []) as { id: string; subject: string; due_time: string | null }[]) detail.set(a.id, a);
+  }
+  return new Map(rows.map((r) => [r.record_id, {
+    ...r,
+    next_due_time: r.next_activity_id ? detail.get(r.next_activity_id)?.due_time ?? null : null,
+    last_subject: r.last_activity_id ? detail.get(r.last_activity_id)?.subject ?? null : null,
+  }]));
 }
 
 /** A list cell for the next follow-up, computed on the server at page load (Kampala time). */
@@ -180,7 +201,7 @@ export function followUpCell(s: Summary | undefined, now: Date = new Date()): Fo
 export type LastCell = { id: string; subject: string; kind: string; at: string } | null;
 export function lastCell(s: Summary | undefined): LastCell {
   if (!s?.last_activity_id) return null;
-  return { id: s.last_activity_id, subject: s.last_subject ?? "", kind: s.last_kind ?? "", at: s.last_at ? formatMoment(s.last_at) : "" };
+  return { id: s.last_activity_id, subject: s.last_subject || "Activity", kind: s.last_kind ?? "", at: s.last_occurred_at ? formatMoment(s.last_occurred_at) : "" };
 }
 
 /** Pickers for the activity form: organisations, and their contacts, leads and opportunities. */

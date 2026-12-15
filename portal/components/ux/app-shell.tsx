@@ -161,7 +161,7 @@ export function AppShell({
                         <NavLink key={i.href} href={i.href} aria-current={active(i) ? "page" : undefined}>
                           {i.label}
                           {i.count ? (
-                            <span className="ux-nav-count" aria-label={`${i.count} due or overdue`}>{i.count > 99 ? "99+" : i.count}</span>
+                            <><span className="ux-nav-count" aria-hidden="true">{i.count > 99 ? "99+" : i.count}</span><span className="ux-visually-hidden">, {i.count} due today or overdue</span></>
                           ) : null}
                         </NavLink>
                       )

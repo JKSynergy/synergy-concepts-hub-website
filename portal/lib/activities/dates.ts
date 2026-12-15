@@ -69,6 +69,17 @@ export function formatMoment(iso: string | Date | null | undefined): string {
   });
 }
 
+/**
+ * A stored due moment (history rows keep only the moment). A follow-up with no time is due at
+ * 23:59:59 Kampala, shown as "17 Dec 2026 (end of day)" rather than a misleading "23:59".
+ */
+export function formatDueMoment(iso: string | Date | null | undefined): string {
+  const local = isoToKampalaLocal(iso);
+  if (!local) return "";
+  if (local.slice(11, 16) === "23:59") return `${formatDue(local.slice(0, 10))} (end of day)`;
+  return formatMoment(iso);
+}
+
 /** "15 Dec 2026" or "15 Dec 2026, 09:30" for a due date and optional time. */
 export function formatDue(dueOn: string | null | undefined, dueTime?: string | null): string {
   if (!dueOn) return "";

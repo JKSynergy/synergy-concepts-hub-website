@@ -5,7 +5,7 @@ import { EmptyState, PageHeader, Section } from "@/components/ux/primitives";
 import { loadTeam, requireBusinessDevelopment } from "@/lib/organisations/access";
 import { isUuid } from "@/lib/organisations/validate";
 import { businessLabel } from "@/lib/business-units";
-import { formatMoment } from "@/lib/activities/dates";
+import { formatDueMoment, formatMoment } from "@/lib/activities/dates";
 import { loadActivities, loadPickers } from "@/lib/activities/load";
 import { HISTORY_LABELS, KIND_LABELS, PRIORITY_LABELS, type ActivityKind, type Priority } from "@/lib/activities/vocab";
 import { ActivityTimeline, DueText, StatusText, kindText } from "../timeline";
@@ -110,10 +110,10 @@ export default async function ActivityPage({ params }: { params: Promise<{ id: s
           {a.details ? <Row label="Details" value={<span style={{ whiteSpace: "pre-line" }}>{a.details}</span>} /> : null}
         </dl>
         {live && (planned && (isAdmin || owner || creator) || isAdmin) ? (
-          <p style={{ marginTop: 10, display: "flex", gap: 16 }}>
+          <div style={{ marginTop: 10, display: "flex", gap: 16 }}>
             {planned && (isAdmin || owner || creator) ? <CancelButton a={lite} /> : null}
             {isAdmin ? <ArchiveButton a={lite} /> : null}
-          </p>
+          </div>
         ) : null}
       </Section>
 
@@ -168,8 +168,8 @@ function historyText(h: H, who: (id: string | null) => string, linkName: (k: str
   const base = HISTORY_LABELS[h.event] ?? h.event;
   switch (h.event) {
     case "assigned": return h.from_owner ? `Owner: ${who(h.from_owner)} → ${who(h.to_owner)}` : `Owner: ${who(h.to_owner)}`;
-    case "rescheduled": return `Rescheduled: ${h.from_due_at ? formatMoment(h.from_due_at) : "no date"} → ${h.to_due_at ? formatMoment(h.to_due_at) : "no date"}`;
-    case "reopened": return `Reopened (was ${h.from_status === "cancelled" ? "cancelled" : "done"})${h.to_due_at ? `, due ${formatMoment(h.to_due_at)}` : ""}`;
+    case "rescheduled": return `Rescheduled: ${h.from_due_at ? formatDueMoment(h.from_due_at) : "no date"} → ${h.to_due_at ? formatDueMoment(h.to_due_at) : "no date"}`;
+    case "reopened": return `Reopened (was ${h.from_status === "cancelled" ? "cancelled" : "done"})${h.to_due_at ? `, due ${formatDueMoment(h.to_due_at)}` : ""}`;
     case "link_added": return `Linked to ${linkName(h.link_kind, h.link_id)}`;
     case "link_removed": return `Link removed: ${linkName(h.link_kind, h.link_id)}`;
     case "updated": {

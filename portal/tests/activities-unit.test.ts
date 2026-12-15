@@ -6,7 +6,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { ACTIVITY_KINDS, ACTIVITY_STATUSES, DIRECTIONS, NOTICE_EVENTS, PRIORITIES } from "../lib/activities/vocab.ts";
 import {
-  addDays, dueMoment, dueState, formatDue, formatMoment, isoToKampalaLocal, kampalaLocalToIso, normaliseTime, todayInKampala,
+  addDays, dueMoment, dueState, formatDue, formatDueMoment, formatMoment, isoToKampalaLocal, kampalaLocalToIso, normaliseTime,
+  todayInKampala,
 } from "../lib/activities/dates.ts";
 import {
   completionPayload, createPayload, parseNextActionFor, validateActivityCreate, validateActivityEdit, validateCompletion,
@@ -193,4 +194,30 @@ test("notification preferences accept booleans and form values only", () => {
   assert.deepEqual(validatePreferences({ notify_assigned: true, notify_rescheduled: "off", other: 1 }),
     { ok: true, value: { notify_assigned: true, notify_rescheduled: false } });
   assert.ok(!validatePreferences({ notify_completed: "maybe" }).ok);
+});
+
+test("history due moments: end of day without a time, the time otherwise (Kampala)", () => {
+  assert.equal(formatDueMoment("2026-12-17T20:59:59Z"), "17 Dec 2026 (end of day)");
+  assert.equal(formatDueMoment("2026-12-17T23:59:59+03:00"), "17 Dec 2026 (end of day)");
+  assert.match(formatDueMoment("2026-12-18T07:00:00Z"), /^18 Dec 2026, 10:00$/);
+  assert.equal(formatDueMoment(null), "");
+});
+
+test("list cells use the RPC's columns: a timed follow-up turns overdue at its time; last interaction has a subject", async () => {
+  const { followUpCell, lastCell } = await import("../lib/activities/load.ts");
+  const base = {
+    record_id: "r", next_activity_id: "n", next_subject: "Call the GM", next_due_at: "2026-12-16T07:00:00Z", next_due_on: "2026-12-16",
+    next_owner: null, open_count: 2, overdue_count: 0, next_due_time: "10:00",
+    last_activity_id: "l", last_kind: "call", last_occurred_at: "2026-12-15T09:30:00Z", last_subject: "Introductory call",
+  };
+  // 09:59 and 10:01 Kampala on the due day.
+  assert.equal(followUpCell(base, new Date("2026-12-16T06:59:00Z"))?.state, "today");
+  assert.equal(followUpCell(base, new Date("2026-12-16T07:01:00Z"))?.state, "overdue");
+  assert.equal(followUpCell(base, new Date("2026-12-16T06:59:00Z"))?.due, "16 Dec 2026, 10:00");
+  assert.equal(followUpCell(base)?.open, 2);
+  const last = lastCell(base);
+  assert.equal(last?.subject, "Introductory call");
+  assert.match(last?.at ?? "", /^15 Dec 2026, 12:30$/);
+  assert.equal(lastCell({ ...base, last_activity_id: null }), null);
+  assert.equal(followUpCell({ ...base, next_activity_id: null }), null);
 });

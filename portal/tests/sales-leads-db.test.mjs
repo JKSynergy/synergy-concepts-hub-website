@@ -403,14 +403,15 @@ test("056: staff and admins can no longer delete website enquiries; reading and 
   await asService(db, () => rejects(db.query("DELETE FROM public.leads WHERE id = $1", [ids.enquiry]), "service delete of a qualified enquiry"));
 });
 
-test("down migrations remove 056, 055 and 054 cleanly; enquiries, organisations and contacts stay", async () => {
+test("down migrations remove 059-054 cleanly (Phase 3 first); enquiries, organisations and contacts stay", async () => {
   const { db, ids } = await setup();
   await asUser(db, ids.staff, async () => {
     const { org } = await readyLead(db, ids);
     await saveContact(db, org, { full_name: "Kept Contact" });
     await db.query("SELECT public.start_sales_lead_from_enquiry($1)", [ids.enquiry]);
   });
-  for (const f of ["056_enquiry_safeguards", "055_sales_lead_functions", "054_sales_leads"]) {
+  for (const f of ["059_lead_conversion_safeguards", "058_opportunity_functions", "057_opportunities",
+    "056_enquiry_safeguards", "055_sales_lead_functions", "054_sales_leads"]) {
     await db.exec(readFileSync(new URL(`../supabase/migrations/down/${f}.down.sql`, import.meta.url), "utf8"));
   }
   const left = await one(db, `SELECT to_regclass('public.sales_leads') l, to_regclass('public.sales_lead_history') h,

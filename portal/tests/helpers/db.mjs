@@ -103,6 +103,14 @@ export async function createDb({ upTo } = {}) {
       GRANT SELECT ON public.sales_leads, public.sales_lead_businesses, public.sales_lead_history TO authenticated;
     `);
   }
+  if (!upTo || upTo >= "057_opportunities.sql") {
+    await db.exec(`
+      REVOKE ALL ON public.opportunity_stages, public.opportunity_stage_transitions, public.opportunities,
+        public.opportunity_collaborators, public.opportunity_history FROM PUBLIC, anon, authenticated;
+      GRANT SELECT ON public.opportunity_stages, public.opportunity_stage_transitions, public.opportunities,
+        public.opportunity_collaborators, public.opportunity_history TO authenticated;
+    `);
+  }
   if (!upTo || upTo >= "056_enquiry_safeguards.sql") {
     await db.exec("REVOKE DELETE, TRUNCATE ON public.leads FROM authenticated, anon;");
   }

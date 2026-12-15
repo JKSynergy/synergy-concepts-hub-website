@@ -47,7 +47,7 @@ const formValues = (form: HTMLFormElement) => {
   const fd = new FormData(form);
   for (const k of new Set(fd.keys())) {
     const all = fd.getAll(k).filter((v): v is string => typeof v === "string");
-    raw[k] = ["contacts", "leads", "opportunities"].includes(k) ? all : all[0];
+    raw[k] = ["contacts", "leads", "opportunities", "tenders"].includes(k) ? all : all[0];
   }
   return raw;
 };

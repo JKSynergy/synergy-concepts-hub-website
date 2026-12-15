@@ -70,7 +70,8 @@ function checkOccurred(iso: string | null, now: Date, errors: string[]) {
   if (iso && Date.parse(iso) > now.getTime() + 60_000) errors.push("When it happened cannot be in the future.");
 }
 
-export type Links = { contacts: string[]; leads: string[]; opportunities: string[] };
+/** tenders (Phase 5) is present only when given; a missing key means none, as in the database. */
+export type Links = { contacts: string[]; leads: string[]; opportunities: string[]; tenders?: string[] };
 export function validateLinks(raw: Record<string, unknown>): Result<Links> {
   const e: string[] = [];
   const v: Links = {
@@ -78,7 +79,9 @@ export function validateLinks(raw: Record<string, unknown>): Result<Links> {
     leads: uuidList(raw.leads, "lead", e),
     opportunities: uuidList(raw.opportunities, "opportunity", e),
   };
-  if (v.contacts.length + v.leads.length + v.opportunities.length > MAX_LINKS) {
+  const tenders = uuidList(raw.tenders, "tender", e);
+  if (tenders.length) v.tenders = tenders;
+  if (v.contacts.length + v.leads.length + v.opportunities.length + tenders.length > MAX_LINKS) {
     e.push(`Link at most ${MAX_LINKS} records to one activity.`);
   }
   return done(e, v);
@@ -132,6 +135,7 @@ export type ActivityCreate = {
   contacts: string[];
   leads: string[];
   opportunities: string[];
+  tenders?: string[];
   next_action_for: NextActionFor | null;
 };
 
@@ -153,9 +157,10 @@ export function validateActivityCreate(raw: Record<string, unknown>, today: stri
   if (business && !isBusinessCode(business)) e.push("Choose a Synergy business.");
   const links = validateLinks(raw);
   if (!links.ok) e.push(...links.errors);
-  const linkValue = links.ok ? links.value : { contacts: [], leads: [], opportunities: [] };
+  const linkValue: Links = links.ok ? links.value : { contacts: [], leads: [], opportunities: [] };
   const organization_id = uuidOrNull(raw.organization_id, "organisation", e);
-  if (!organization_id && !linkValue.contacts.length && !linkValue.leads.length && !linkValue.opportunities.length) {
+  if (!organization_id && !linkValue.contacts.length && !linkValue.leads.length && !linkValue.opportunities.length
+    && !linkValue.tenders?.length) {
     e.push("Choose the organisation, or the lead if it has no organisation yet.");
   }
   const v: ActivityCreate = {

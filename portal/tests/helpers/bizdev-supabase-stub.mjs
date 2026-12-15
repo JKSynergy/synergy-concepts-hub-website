@@ -23,14 +23,17 @@ export async function createClient() {
     auth: { getUser: async () => ({ data: { user: _user ? { id: _user } : null } }) },
     from(table) {
       const filters = [];
+      const nulls = [];
       const chain = {
         select() { return chain; },
         eq(col, val) { filters.push([col, val]); return chain; },
+        is(col, val) { if (val === null) nulls.push(col); return chain; },
         async single() {
-          const where = filters.map(([c], i) => `${c} = $${i + 1}`).join(" AND ") || "true";
+          const where = [...filters.map(([c], i) => `${c} = $${i + 1}`), ...nulls.map((c) => `${c} IS NULL`)].join(" AND ") || "true";
           const r = await asCaller(() => _db.query(`SELECT * FROM public.${table} WHERE ${where} LIMIT 1`, filters.map(([, v]) => v)));
           return { data: r.rows[0] ?? null, error: null };
         },
+        maybeSingle() { return chain.single(); },
       };
       return chain;
     },

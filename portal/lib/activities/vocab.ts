@@ -67,7 +67,7 @@ export const PREFERENCE_LABELS: Record<PreferenceKey, string> = {
   notify_reopened: "Someone reopens a follow-up I own or created",
 };
 
-export const LINK_KINDS = ["contacts", "leads", "opportunities"] as const;
+export const LINK_KINDS = ["contacts", "leads", "opportunities", "tenders"] as const;
 export type LinkKind = (typeof LINK_KINDS)[number];
 export const MAX_LINKS = 20;
 

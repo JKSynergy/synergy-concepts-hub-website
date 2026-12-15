@@ -1,6 +1,6 @@
 # Client Acquisition: Phase 3, Sales Pipeline
 
-**Status:** implemented on branch `portal/client-acquisition-phase-1` and applied to the DEV project
+**Status:** final DEV verification complete (36/36). Implemented on branch `portal/client-acquisition-phase-1` and applied to the DEV project
 `outuocpsotiozkpyksex` only, on 15 Dec 2026. Not pushed, merged or deployed. Production untouched. Awaiting review.
 
 Built to the approved decisions P1–P14 in `CLIENT-ACQUISITION-PHASE-3-PLAN.md`. The weighted pipeline (P8) was
@@ -107,9 +107,39 @@ untouched.
   - Verify-only after all three: 36/36.
 - Post-rollout snapshot `dev-snapshot-2026-12-15T17-11-46-834Z`: 73 tables, 5,927 rows. The only differences are the
   five new tables (12 stages and 91 moves). Every existing table has the same row count and content hash.
-- After the browser walkthrough, verify-only gives 26/27. The failing check is a fixture gap: the conversion probes
-  need a qualified lead with no opportunities, and the walkthrough converted both DEV leads. Every structural, RLS and
-  role check passes.
+- After the browser walkthrough, verify-only gave 26/27. The failing check was a fixture gap: the conversion probes
+  need a qualified, non-archived lead with a business and no opportunities, and the walkthrough had converted both DEV
+  leads. Without that lead the ten conversion probes do not run and are reported as one failed check (26 + 1).
+
+### Final DEV verification, 15 Dec 2026 (after review)
+
+- Snapshot before the fixture: `dev-snapshot-2026-12-15T18-04-00-864Z` (73 tables, 5,976 rows).
+- Fixture created by `scripts/phase3-dev-fixture.mjs`. It signs in as the DEV admin test account and uses only the
+  app's own audited functions. It needs `PHASE2C_CONFIRM_DEV_WRITES`, refuses to run twice, and never edits or deletes
+  existing records. Fictional, clearly labelled records:
+  - organisation **Phase 3 Verification Fixture Ltd (DEV test)**, `23bb8f23-3e05-4274-a3c9-c3be34cab00b`
+  - lead **LD-2026-0003** "Phase 3 verification fixture lead (DEV test, do not convert)",
+    `148155b9-840d-431a-90d0-d79b0c56e474`: qualified, Capture Films, no opportunities
+  - audited as `organization.created`, `sales_lead.created`, `sales_lead.fit_updated`, `sales_lead.status_changed`
+    (admin). Details in `phase2c-reports/phase3-dev-fixture.json`.
+- `apply-migrations-057-059.mjs --verify-only`: **PASS 36/36**, "057=yes 058=yes 059=yes". With the fixture, all ten
+  conversion probes run and pass, each rolled back. "Probes left nothing behind" passes, and LD-2026-0003 still has no
+  opportunities. Log: `phase2c-reports/phase3-final-verify.log`.
+- Snapshot after: `dev-snapshot-2026-12-15T18-12-14-555Z` (73 tables, 5,985 rows, project `outuocpsotiozkpyksex`).
+  - **The fixture step** changed only `organizations`, `sales_leads`, `sales_lead_businesses`, `sales_lead_history`,
+    `audit_logs` and `document_counters`.
+  - **All of Phase 3** (17:06 snapshot before the rollout to 18:12) changed only:
+    - the five new pipeline tables;
+    - the fictional lead and organisation records from the walkthrough and the fixture;
+    - `organization_businesses` (+1, the manual post-win prompt);
+    - audit entries and counters;
+    - the schema catalog.
+  - **Unchanged** (row count and sha256): `invoices` 284, `payments` 133, `receipts` 133, `projects` 48,
+    `service_agreements` 17, `bookings` 48, `quote_requests` 0, `profiles` 6, website enquiries (`leads`) 24.
+  - **Auth:** 6 users, none created; passwords and roles unchanged. Only `last_sign_in_at` and `updated_at` moved,
+    from this session's test sign-ins.
+- Real-account access re-check (`phase3-rls-accounts.mjs`): PASS 34/34. Finance and client read 0 rows from all five
+  pipeline tables and are refused every pipeline RPC (42501).
 
 ## Tests
 
@@ -121,13 +151,15 @@ untouched.
 | `tests/phase2c-guard.test.mjs` | +1: the 057–059 runner refuses another project, a missing confirmation, and a missing, stale, foreign or altered snapshot |
 | `tests/workspace-nav.test.ts` | nav item; admin, staff, finance and client route decisions for every pipeline route |
 | Phase 1 and 2 down-migration tests | now unwind 059–057 first |
-| **Full suite** (`npm test`) | **920 tests, 919 pass, 0 fail, 1 skipped.** The skipped test (`pdf route output trace includes pdfkit standard fonts`) needs build output; run after `next build` it passes 1/1 |
-| `npx tsc --noEmit` | clean |
-| `next build` | succeeds; no service key or database host in `.next/static` |
-| `npm run lint` | **not run**: the repository has no ESLint configuration (also true on master), so `next lint` opens its setup wizard. Pre-existing; not changed here |
+| **Full suite** (`npm test`, final run with `.next` removed first) | **920 tests, 919 pass, 0 fail, 0 cancelled, 1 skipped.** The skipped test is `pdf route output trace includes pdfkit standard fonts` (`tests/pdfkit-fonts-nft.test.mjs`), which skips when there is no build output |
+| `next build` (final) | succeeds; no service key or database host in `.next/static` |
+| PDF trace test after the build | **1/1 pass, 0 skipped** |
+| `npx tsc --noEmit` (final) | clean, no output |
+| `npm run lint` | **not run** (see Known limitations) |
 | `scripts/phase3-rls-accounts.mjs` | PASS 34/34. Signed in as the real DEV accounts: finance and client read 0 rows from all five tables and every RPC returns 42501. No role can UPDATE a table directly |
 
-Logs: `phase2c-reports/phase3-full-test-run.log`, `phase3-tsc.log`, `phase3-build.log`, `phase3-lint.log`,
+Logs: `phase2c-reports/phase3-final-test-run.log`, `phase3-final-build.log`, `phase3-final-pdf-trace.log`,
+`phase3-final-tsc.log`, `phase3-final-verify.log`, `phase3-lint.log`, plus the earlier `phase3-full-test-run.log`,
 `phase3-rls-accounts.json`, `migration-057-059-report.*.json`.
 
 ## Browser walkthrough
@@ -136,17 +168,33 @@ See `phase2c-reports/PHASE-3-WALKTHROUGH.md` and the 32 screenshots in `phase2c-
 
 ## Known limitations and notes
 
-- **Concurrency:** PGlite has one connection, so the concurrent-conversion test runs the two sessions in sequence. The
-  row lock (`sales_lead_lock`, `FOR UPDATE`) and the unique key were checked by reading the code, and by the DEV
-  probe that converts twice in one transaction.
+- **Concurrency (not fully tested).** PGlite has a single connection, so the "concurrent" conversion test runs the
+  two conversions one after the other. It proves that a second conversion is refused (`opportunity_exists`) and that
+  the unique key holds. It does **not** prove behaviour under truly simultaneous requests. The row lock
+  (`sales_lead_lock`, `SELECT … FOR UPDATE`) was checked only by reading the code, and the DEV probe also converts
+  twice within one transaction.
+  *Recommendation for a later phase:* a test against a real PostgreSQL (a disposable local container or a DEV branch
+  database) with two connections:
+  1. Connection A begins a transaction and calls `create_opportunities_from_lead` for a lead and business.
+  2. Connection B makes the same call, with a statement timeout, and is shown to block on the lead row lock.
+  3. A commits.
+  4. B must then fail with `opportunity_exists` and must not create a second row.
+
+  Repeat in reverse order, and add a variant with different businesses on the same lead, which should both succeed.
+  Run it in CI against the container. It must never run against production.
 - **Slow DEV round trips:** with the dev server against the remote DEV database, actions took 1–26 seconds and page
   refreshes up to about 20 seconds. Twice a network failure (`fetch failed`, `ENOTFOUND`) dropped a request or the
   session. Each failed conversion created nothing, and a retry worked. This is the environment, not Phase 3, but
   production response times have not been measured.
 - **Dates:** "today" for close-date checks uses the database date; the UI uses Kampala time.
-- **Lint:** see the table above.
+- **Lint (pre-existing technical debt).** The repository has no ESLint configuration file, also true on `master`,
+  although `package.json` has `"lint": "next lint"` and lists `eslint` and `eslint-config-next`. As a result
+  `npm run lint` opens Next.js's interactive setup prompt instead of linting, so no lint result exists for this or
+  earlier phases. As instructed, no ESLint configuration and no lint-only changes were added on this branch. Adding a
+  configuration and fixing what it reports should be its own change.
 - **Deferred as approved:** weighted pipeline (P8), drag and drop (P11), automatic relationship updates (P12),
   proposals, projects or agreements from a won opportunity, tenders, follow-up sequences (later phases).
 - **DEV test data left in place (fictional):** OPP-2026-0001 (closed, withdrawn), OPP-2026-0002 (won, USD 1,200),
   OPP-2026-0003 (open, from LD-2026-0002, which was qualified during the walkthrough); Rollout Test Lodge (DEV test) is
-  recorded as an active client of Creative Hub.
+  recorded as an active client of Creative Hub; the verification fixture (Phase 3 Verification Fixture Ltd (DEV test)
+  and LD-2026-0003). **Leave LD-2026-0003 unconverted**: the verify-only probes need it.

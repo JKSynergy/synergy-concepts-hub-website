@@ -114,7 +114,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
         }
         actions={
           <>
-            {canConvert ? <ConvertDialog leadId={id} people={people} /> : null}
+            <ConvertDialog leadId={id} people={people} showTrigger={canConvert} />
             {canEdit ? <StatusChanger leadId={id} status={lead.status} gaps={gaps} /> : null}
             {isAdmin ? <ArchiveButton leadId={id} archived={archived} /> : null}
           </>

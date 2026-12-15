@@ -25,7 +25,11 @@ const PROBLEMS: Record<string, string> = {
  * Nothing is created until Confirm; a repeat or a colleague's earlier conversion
  * creates nothing and refreshes the list.
  */
-export default function ConvertDialog({ leadId, people }: { leadId: string; people: Person[] }) {
+/**
+ * Stays mounted after the last business is converted (showTrigger turns false when the
+ * page refreshes), so the result list with links to the new opportunities stays open.
+ */
+export default function ConvertDialog({ leadId, people, showTrigger = true }: { leadId: string; people: Person[]; showTrigger?: boolean }) {
   const router = useRouter();
   const { toast } = useFeedback();
   const [open, setOpen] = useState(false);
@@ -90,7 +94,7 @@ export default function ConvertDialog({ leadId, people }: { leadId: string; peop
 
   return (
     <>
-      <button type="button" className="ux-btn ux-btn--primary" onClick={openDialog}>Create opportunities</button>
+      {showTrigger ? <button type="button" className="ux-btn ux-btn--primary" onClick={openDialog}>Create opportunities</button> : null}
       {open && (
         <Dialog onClose={() => setOpen(false)} labelledBy="dlg-convert" maxWidth={820}>
           <>

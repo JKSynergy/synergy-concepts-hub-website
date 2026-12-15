@@ -28,7 +28,8 @@ export default function OpportunitiesSection({
   return (
     <Section title={title} aside={aside}>
       {rows.length === 0 ? <EmptyState title="No opportunities yet">{empty}</EmptyState> : (
-        <div>
+        // ux-leads keeps stage labels in sentence case on pages outside the pipeline (organisations).
+        <div className="ux-leads">
           {sorted.map((r) => (
             <div key={r.id} className="ux-row ux-row--plain">
               <span className="ux-row-main">

@@ -353,7 +353,7 @@ export function StatusChanger({ leadId, status, gaps }: { leadId: string; status
       trigger={status === "disqualified" ? "Reopen" : "Change status"} triggerClass="ux-btn ux-btn--primary"
       open={open} busy={busy} error={error} submitLabel="Change status"
       setOpen={(v) => { setOpen(v); setError(""); if (v) setNext(choices[0]?.value ?? ""); }}
-      intro="Qualifying a lead never marks it won and never creates a client account. Qualified leads move on to the sales pipeline in a later phase."
+      intro="Qualifying a lead never marks it won and never creates a client account. Qualified leads become opportunities through Create opportunities."
       onSubmit={(form) => run(() => setSalesLeadStatus(leadId, { status: next, ...formValues(form) }), "Status changed.", (r) => { if (!r.error) setOpen(false); })}
     >
       <label className="ux-field ux-full">

@@ -94,18 +94,18 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
       : null;
 
   return (
-    <div className="ux-page">
+    <div className="ux-page ux-leads">
       <Link href="/admin/qualification" className="ux-back">← Lead qualification</Link>
       <PageHeader
         eyebrow={`Lead ${lead.reference}`}
         title={lead.title}
         description={
-          <>
-            <StatusMark tone={STATUS_TONE[lead.status] ?? "neutral"}>{labelOf(LEAD_STATUSES, lead.status)}</StatusMark>{" "}
+          <span className="ux-marks">
+            <StatusMark tone={STATUS_TONE[lead.status] ?? "neutral"}>{labelOf(LEAD_STATUSES, lead.status)}</StatusMark>
             <StatusMark tone={FIT_TONE[band] ?? "neutral"}>{FIT_BAND_LABELS[band] ?? band}</StatusMark>
-            {archived ? <> <StatusMark tone="warning">Archived</StatusMark></> : null}
-            {lead.status_reason ? <> · {reasonLabel(lead.status_reason)}</> : null}
-          </>
+            {archived ? <StatusMark tone="warning">Archived</StatusMark> : null}
+            {lead.status_reason ? <span>{reasonLabel(lead.status_reason)}</span> : null}
+          </span>
         }
         actions={
           <>

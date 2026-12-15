@@ -1100,3 +1100,6 @@ html[data-theme="dark"] .ux-dialog--full { box-shadow: none; }
   .ux-bizpick-row .ux-input { grid-column: 2 / -1; }
   .ux-nextaction { grid-template-columns: 1fr; }
 }
+/* Lead labels are written in sentence case; keep them as written. */
+.ux .ux-leads .ux-status { text-transform: none; }
+.ux .ux-marks { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }

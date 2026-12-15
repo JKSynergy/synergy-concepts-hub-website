@@ -28,7 +28,11 @@ export async function createFakeSupabase({ grants = "recommended", afterSetupSql
   if (grants !== "harness-all") {
     await db.exec(`REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon, authenticated, service_role;
                    ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM anon, authenticated, service_role;`);
-    if (grants === "recommended") await db.exec(proposedGrantsSql());
+    if (grants === "recommended") {
+      await db.exec(proposedGrantsSql());
+      // Migration 056 (Client Acquisition Phase 2, D3): website enquiries are never deleted.
+      await db.exec(`REVOKE DELETE, TRUNCATE ON public.leads FROM authenticated, anon;`);
+    }
   }
   if (afterSetupSql) await db.exec(afterSetupSql);
 

@@ -22,7 +22,7 @@ export default function LeadsSection({ rows, today }: { rows: OrgLeadRow[]; toda
     return <EmptyState title="No leads yet">Record a lead when this organisation may need Synergy&apos;s services.</EmptyState>;
   }
   return (
-    <div>
+    <div className="ux-leads">
       {rows.map((r) => {
         const late = isOverdue(r.status, r.next_action_on, today);
         return (

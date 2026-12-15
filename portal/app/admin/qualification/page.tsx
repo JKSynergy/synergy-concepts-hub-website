@@ -73,7 +73,7 @@ export default async function QualificationPage({
   }));
 
   return (
-    <div className="ux-page ux-page--wide">
+    <div className="ux-page ux-page--wide ux-leads">
       <PageHeader
         eyebrow="Business development"
         title="Lead qualification"

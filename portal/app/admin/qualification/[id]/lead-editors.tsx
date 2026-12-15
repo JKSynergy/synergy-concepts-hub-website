@@ -362,7 +362,7 @@ export function StatusChanger({ leadId, status, gaps }: { leadId: string; status
           {choices.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
         </select>
       </label>
-      {next === "qualified" && gaps.length > 0 ? (
+      {next === "qualified" && gaps.length > 0 && !error ? (
         <div className="ux-notice ux-full" role="status" style={{ marginBottom: 0 }}>
           <b>Still needed to qualify:</b> {gaps.map((g) => QUALIFICATION_GAPS[g] ?? g).join("; ")}.
         </div>

@@ -15,7 +15,9 @@ export const PRIVILEGE_MODEL = {
     t === "audit_logs" ? ["SELECT"]
       : t === "document_counters" ? []
         : t === "deliverables" ? ["SELECT", "INSERT", "DELETE"]
-          : ALL4
+          // Website enquiries are never deleted (Client Acquisition Phase 2, migration 056, decision D3).
+          : t === "leads" ? ["SELECT", "INSERT", "UPDATE"]
+            : ALL4
   ])),
   anon: Object.fromEntries(TABLES.map((t) => [t, []])),
 };

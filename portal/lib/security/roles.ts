@@ -43,6 +43,14 @@ export const canManageServices = isAdmin;
 /** Capture Films quotations: discounts, final amounts, the price list and the exchange rate are admin-only. */
 export const canReviewQuotes = isAdmin;
 export const canManageQuoteCatalog = isAdmin;
+/**
+ * Client Acquisition / Business Development (organisations, contacts, later the pipeline).
+ * Admin and staff work across all four businesses; finance has no access in this release.
+ * The database enforces the same rule with public.is_staff() (migrations 051-053).
+ */
+export const canUseBusinessDevelopment = isOperationalStaff;
+/** Merging and archiving organisations, and linking client accounts to them, are admin-only. */
+export const canAdministerBusinessDevelopment = isAdmin;
 
 /** Where a signed-in user lands. */
 export function landingFor(role: R): string {
@@ -52,9 +60,9 @@ export function landingFor(role: R): string {
 
 export const FINANCE_ALLOWED_PREFIXES = ["/admin/invoices", "/admin/finances", "/admin/reports", "/admin/clients", "/admin/projects", "/admin/agreements", "/admin/support", "/admin/operations", "/admin/systems/providers", "/admin/systems/reconciliation", "/admin/systems/monitoring", "/admin/systems/events", "/admin/systems/automation", "/admin/operations/provider-actions"] as const;
 /** Path prefixes ordinary staff may never use. */
-export const STAFF_BLOCKED_PREFIXES = ["/admin/invoices", "/admin/finances", "/admin/reports", "/admin/academy", "/admin/staff"] as const;
+export const STAFF_BLOCKED_PREFIXES = ["/admin/invoices", "/admin/finances", "/admin/reports", "/admin/academy", "/admin/staff", "/admin/organisations/client-links"] as const;
 /** Path prefixes only an admin may use. */
-export const ADMIN_ONLY_PREFIXES = ["/admin/academy", "/admin/staff"] as const;
+export const ADMIN_ONLY_PREFIXES = ["/admin/academy", "/admin/staff", "/admin/organisations/client-links"] as const;
 
 const under = (path: string, prefix: string) => path === prefix || path.startsWith(prefix + "/");
 

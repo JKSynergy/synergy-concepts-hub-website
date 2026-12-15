@@ -91,8 +91,8 @@ export default async function ClientsPage() {
   return (
     <div className="ux-page ux-page--wide">
       <PageHeader
-        title="Clients"
-        description="The companies and people Synergy works with."
+        title="Client accounts"
+        description="Portal sign-in accounts for the companies and people Synergy works with. Prospects live in Organisations."
         actions={
           canWrite ? (
             <>

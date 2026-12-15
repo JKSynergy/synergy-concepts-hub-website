@@ -1,0 +1,20 @@
+-- Reverses 053_organisation_functions.sql (functions only; data is untouched).
+BEGIN;
+DROP FUNCTION IF EXISTS public.merge_organizations(UUID, UUID, TEXT);
+DROP FUNCTION IF EXISTS public.client_organization_candidates();
+DROP FUNCTION IF EXISTS public.create_organization_from_clients(UUID[], JSONB, BOOLEAN);
+DROP FUNCTION IF EXISTS public.unlink_client_from_organization(UUID);
+DROP FUNCTION IF EXISTS public.link_client_to_organization(UUID, UUID, BOOLEAN);
+DROP FUNCTION IF EXISTS public.archive_organization_contact(UUID, BOOLEAN);
+DROP FUNCTION IF EXISTS public.save_organization_contact(UUID, UUID, JSONB);
+DROP FUNCTION IF EXISTS public.remove_organization_business(UUID, TEXT);
+DROP FUNCTION IF EXISTS public.set_organization_business(UUID, TEXT, TEXT, UUID, TEXT);
+DROP FUNCTION IF EXISTS public.archive_organization(UUID, BOOLEAN);
+DROP FUNCTION IF EXISTS public.save_organization(UUID, JSONB, BOOLEAN);
+DROP FUNCTION IF EXISTS public.find_organization_duplicates(TEXT, TEXT, TEXT, TEXT, UUID);
+DROP FUNCTION IF EXISTS public.org_assert_owner(UUID);
+DROP FUNCTION IF EXISTS public.org_assert_admin();
+DROP FUNCTION IF EXISTS public.org_assert_staff();
+DROP FUNCTION IF EXISTS public.org_is_generic_email_domain(TEXT);
+DROP FUNCTION IF EXISTS public.org_text(JSONB, TEXT);
+COMMIT;

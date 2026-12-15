@@ -83,6 +83,19 @@ export async function createDb({ upTo } = {}) {
       GRANT SELECT, INSERT, DELETE ON public.delivery_comments TO authenticated;
     `);
   }
+  if (!upTo || upTo >= "051_business_units.sql") {
+    await db.exec(`
+      REVOKE ALL ON public.business_units FROM PUBLIC, anon, authenticated;
+      GRANT SELECT ON public.business_units TO authenticated;
+    `);
+  }
+  if (!upTo || upTo >= "052_organisations_and_contacts.sql") {
+    await db.exec(`
+      REVOKE ALL ON public.organizations, public.organization_businesses, public.organization_contacts
+        FROM PUBLIC, anon, authenticated;
+      GRANT SELECT ON public.organizations, public.organization_businesses, public.organization_contacts TO authenticated;
+    `);
+  }
   if (!upTo || upTo >= "047_delivery_selection_and_views.sql") {
     await db.exec(`
       REVOKE ALL ON public.delivery_view_counts FROM PUBLIC, anon, authenticated;

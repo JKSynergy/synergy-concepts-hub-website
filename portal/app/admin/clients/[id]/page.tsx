@@ -25,7 +25,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
 
   const { data: client } = await supabase
     .from("profiles")
-    .select("id, email, full_name, company_name, phone, billing_address, tax_id, external_portal_url, created_at, updated_at")
+    .select("id, email, full_name, company_name, phone, billing_address, tax_id, external_portal_url, organization_id, created_at, updated_at")
     .eq("id", id)
     .eq("role", "client")
     .single();
@@ -67,6 +67,12 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
     for (const i of openInv) outstanding += Math.max(0, Number(i.total) - (paid.get(i.id) ?? 0));
   }
 
+  // Organisations are Business Development records: admin and staff only (RLS hides them from finance).
+  const { data: organisation } =
+    canWrite && client.organization_id
+      ? await supabase.from("organizations").select("id, name").eq("id", client.organization_id).single()
+      : { data: null };
+
   const projList = projects ?? [];
   const active = projList.filter((p) => p.status === "active" || p.status === "review");
   const past = projList.filter((p) => p.status !== "active" && p.status !== "review");
@@ -74,9 +80,9 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
 
   return (
     <div className="ux-page">
-      <Link href="/admin/clients" className="ux-back">← Clients</Link>
+      <Link href="/admin/clients" className="ux-back">← Client accounts</Link>
       <PageHeader
-        eyebrow="Client"
+        eyebrow="Client account"
         title={displayName}
         description={[client.company_name ? client.full_name : null, client.email, client.phone].filter(Boolean).join(" · ")}
         actions={canWrite ? <ClientActions client={client} /> : undefined}
@@ -84,6 +90,18 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
 
       <Section title="Overview">
         <dl className="ux-dl">
+          {canWrite ? (
+            <Row
+              label="Organisation"
+              value={
+                organisation ? (
+                  <Link href={`/admin/organisations/${organisation.id}`}>{organisation.name}</Link>
+                ) : (
+                  <span className="ux-muted">Not linked yet</span>
+                )
+              }
+            />
+          ) : null}
           <Row label="Contact" value={client.full_name} />
           <Row label="Email" value={client.email} />
           <Row label="Phone" value={client.phone} />

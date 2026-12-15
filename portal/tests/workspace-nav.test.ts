@@ -8,12 +8,12 @@ import { adminRouteRedirect, ROLES, type Role } from "../lib/security/roles.ts";
 const hrefs = (role: Role) => navFor(role).flatMap((g) => g.items.filter((i) => !i.external).map((i) => i.href));
 const groups = (role: Role) => navFor(role).map((g) => g.label);
 
-test("four business workspaces, then the four shared areas, in order", () => {
+test("four business workspaces, then the five shared areas, in order", () => {
   assert.deepEqual(
     NAV_GROUPS.map((g) => `${g.kind}:${g.label}`),
     [
       "workspace:Concepts Hub", "workspace:Capture Films", "workspace:Creative Hub", "workspace:Multimedia Academy",
-      "shared:Customers and contacts", "shared:Finance", "shared:Action Center", "shared:Administration",
+      "shared:Business development", "shared:Customers and contacts", "shared:Finance", "shared:Action Center", "shared:Administration",
     ]
   );
 });
@@ -36,9 +36,9 @@ test("no role is shown a link that the middleware would redirect it away from", 
 test("admin sees every workspace and shared area, including Academy and Team", () => {
   assert.deepEqual(groups("admin"), [
     "Concepts Hub", "Capture Films", "Creative Hub", "Multimedia Academy",
-    "Customers and contacts", "Finance", "Action Center", "Administration",
+    "Business development", "Customers and contacts", "Finance", "Action Center", "Administration",
   ]);
-  for (const h of ["/admin/academy", "/admin/staff", "/admin/invoices", "/admin/services/capture-films"]) {
+  for (const h of ["/admin/academy", "/admin/staff", "/admin/invoices", "/admin/services/capture-films", "/admin/organisations", "/admin/contacts"]) {
     assert.ok(hrefs("admin").includes(h), h);
   }
 });
@@ -49,6 +49,8 @@ test("staff: no finance, Academy or Team links; Capture Films price list visible
   assert.ok(h.includes("/admin/services/capture-films"));
   assert.ok(h.includes("/admin/services/capture-films/quotations"));
   assert.ok(!groups("staff").includes("Multimedia Academy"));
+  assert.ok(h.includes("/admin/organisations") && h.includes("/admin/contacts"), "staff work organisations and contacts");
+  assert.ok(groups("staff").includes("Business development"));
 });
 
 test("finance keeps exactly its previous reach (plus the Action Center it could already open)", () => {
@@ -57,12 +59,22 @@ test("finance keeps exactly its previous reach (plus the Action Center it could 
     "/admin/operations/action-center", "/admin/projects", "/admin/support",
   ]);
   assert.ok(!groups("finance").includes("Capture Films"));
+  assert.ok(!groups("finance").includes("Business development"), "finance has no Business Development access (G.2-1)");
   assert.ok(!groups("finance").includes("Creative Hub"));
 });
 
 test("clients and unknown roles get no admin navigation", () => {
   assert.deepEqual(navFor("client"), []);
   assert.deepEqual(navFor(null), []);
+});
+
+test("Business development is a note until its screens exist; admin and staff only", () => {
+  const g = navFor("staff").find((x) => x.label === "Business development")!;
+  assert.equal(g.items.length, 0);
+  assert.match(g.note ?? "", /later phases/);
+  assert.ok(navFor("admin").some((x) => x.label === "Business development"));
+  assert.ok(!navFor("finance").some((x) => x.label === "Business development"));
+  assert.deepEqual(navFor("client"), []);
 });
 
 test("Creative Hub is a note, never a link", () => {
@@ -82,7 +94,11 @@ test("exactly one item is current for each page, and the right workspace is name
     ["/admin/operations/action-center", "Action Center", "Action Center"],
     ["/admin/operations/tasks", "Operations", "Administration"],
     ["/admin/finances/packages", "Invoices and payments", "Finance"],
-    ["/admin/clients/abc", "Clients", "Customers and contacts"],
+    ["/admin/clients/abc", "Client accounts", "Customers and contacts"],
+    ["/admin/organisations", "Organisations", "Customers and contacts"],
+    ["/admin/organisations/abc", "Organisations", "Customers and contacts"],
+    ["/admin/organisations/client-links", "Organisations", "Customers and contacts"],
+    ["/admin/contacts", "Contacts", "Customers and contacts"],
   ];
   for (const [path, label, group] of cases) {
     const current = NAV_GROUPS.flatMap((g) => g.items).filter((i) => isItemActive(i, path));

@@ -43,8 +43,8 @@ export default function ClientsTable({ rows, showFinancial, readOnly = false }: 
         <input
           type="search"
           className="ux-input ux-search"
-          placeholder="Search clients"
-          aria-label="Search clients"
+          placeholder="Search client accounts"
+          aria-label="Search client accounts"
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />

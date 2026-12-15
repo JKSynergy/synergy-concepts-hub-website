@@ -218,8 +218,23 @@ test("060-062 runner: one migration at a time only; refuses another project, a m
   await assert.rejects(runMigrations060to062({ env: { ...dev, PHASE2C_CONFIRM_DEV_WRITES: DEV_REF }, mode: "apply" }), /one migration at a time/);
   await assert.rejects(runMigrations060to062({ env: dev, mode: "one" }), /PHASE2C_CONFIRM_DEV_WRITES/);
   await assert.rejects(runMigrations060to062({ env: { ...dev, PHASE2C_CONFIRM_DEV_WRITES: DEV_REF }, mode: "one" }), /--snapshot/);
-  // No migration 063 (email digest) exists in the repository.
-  const { existsSync, readdirSync } = await import("node:fs");
-  assert.ok(!readdirSync(new URL("../supabase/migrations/", import.meta.url)).some((f) => f.startsWith("063")), "063 must not exist");
+  // The staff email digest (Phase 4 decision A10) is still not authorised. Phase 5 (decision T20) uses the
+  // numbers 063-066 for tenders, so the guard is now: no digest migration, database object, route or cron job.
+  const { existsSync, readdirSync, readFileSync } = await import("node:fs");
+  const migrationsDir = new URL("../supabase/migrations/", import.meta.url);
+  const migrations = readdirSync(migrationsDir).filter((f) => f.endsWith(".sql"));
+  assert.ok(!migrations.some((f) => /digest/i.test(f)), "no digest migration file");
+  for (const f of migrations) {
+    const sql = readFileSync(new URL(f, migrationsDir), "utf8");
+    assert.doesNotMatch(sql, /CREATE\s+(OR\s+REPLACE\s+)?(TABLE|FUNCTION|VIEW)[^;(]*digest/i, `${f}: no digest object`);
+    assert.doesNotMatch(sql, /cron\.schedule/i, `${f}: no scheduled database job`);
+  }
+  assert.ok(!existsSync(new URL("../app/api/internal/activity-digest", import.meta.url)), "no digest route");
+  assert.doesNotMatch(readFileSync(new URL("../vercel.json", import.meta.url), "utf8"), /digest/i, "no digest cron");
+  // Migrations 063-066 are the Phase 5 tender migrations, each with its rollback.
+  for (const f of ["063_tenders", "064_tender_documents", "065_tender_functions", "066_tender_activity_links"]) {
+    assert.ok(migrations.includes(`${f}.sql`), `${f}.sql exists`);
+    assert.ok(existsSync(new URL(`../supabase/migrations/down/${f}.down.sql`, import.meta.url)), `${f} rollback exists`);
+  }
   assert.ok(existsSync(new URL("../supabase/migrations/down/062_activity_functions.down.sql", import.meta.url)));
 });

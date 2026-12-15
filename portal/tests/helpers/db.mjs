@@ -123,6 +123,22 @@ export async function createDb({ upTo } = {}) {
       GRANT SELECT ON public.activity_notices, public.staff_notification_preferences TO authenticated;
     `);
   }
+  if (!upTo || upTo >= "063_tenders.sql") {
+    await db.exec(`
+      REVOKE ALL ON public.tenders, public.tender_businesses, public.tender_team, public.tender_history
+        FROM PUBLIC, anon, authenticated, service_role;
+      GRANT SELECT ON public.tenders, public.tender_businesses, public.tender_team, public.tender_history
+        TO authenticated, service_role;
+    `);
+  }
+  if (!upTo || upTo >= "064_tender_documents.sql") {
+    await db.exec(`
+      REVOKE ALL ON public.tender_assessment_items, public.tender_requirements, public.company_documents,
+        public.tender_documents FROM PUBLIC, anon, authenticated, service_role;
+      GRANT SELECT ON public.tender_assessment_items, public.tender_requirements, public.company_documents,
+        public.tender_documents TO authenticated, service_role;
+    `);
+  }
   if (!upTo || upTo >= "056_enquiry_safeguards.sql") {
     await db.exec("REVOKE DELETE, TRUNCATE ON public.leads FROM authenticated, anon;");
   }

@@ -688,6 +688,8 @@ test("down migrations 062-060: refuse to drop activity data without confirmation
   const { db, ids } = await setup();
   await asUser(db, ids.staff, async () => { const p = await pipeline(db, ids); await plan(db, p.org, { opportunities: [p.opp] }); });
   const down = (f) => db.exec(readFileSync(new URL(`../supabase/migrations/down/${f}.down.sql`, import.meta.url), "utf8"));
+  // Phase 5 builds on these tables and is reversed first (no tenders exist here).
+  for (const f of ["066_tender_activity_links", "065_tender_functions", "064_tender_documents", "063_tenders"]) await down(f);
   await down("062_activity_functions");
   await down("061_activity_notices");
   await assert.rejects(down("060_activities"), /Activities exist/);

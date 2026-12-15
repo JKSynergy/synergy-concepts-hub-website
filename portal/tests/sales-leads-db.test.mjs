@@ -410,7 +410,7 @@ test("down migrations remove 059-054 cleanly (Phase 3 first); enquiries, organis
     await saveContact(db, org, { full_name: "Kept Contact" });
     await db.query("SELECT public.start_sales_lead_from_enquiry($1)", [ids.enquiry]);
   });
-  for (const f of ["062_activity_functions", "061_activity_notices", "060_activities", "059_lead_conversion_safeguards", "058_opportunity_functions", "057_opportunities",
+  for (const f of ["066_tender_activity_links", "065_tender_functions", "064_tender_documents", "063_tenders", "062_activity_functions", "061_activity_notices", "060_activities", "059_lead_conversion_safeguards", "058_opportunity_functions", "057_opportunities",
     "056_enquiry_safeguards", "055_sales_lead_functions", "054_sales_leads"]) {
     await db.exec(readFileSync(new URL(`../supabase/migrations/down/${f}.down.sql`, import.meta.url), "utf8"));
   }

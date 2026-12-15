@@ -634,7 +634,7 @@ test("the gap list in SQL and the CHECK constraints agree: a row the function ca
 test("down migrations remove 059, 058 and 057 cleanly; leads, organisations and contacts stay; Phase 2 behaviour returns", async () => {
   const { db, ids } = await setup();
   const { lead } = await asUser(db, ids.staff, () => oneOpportunity(db, ids));
-  for (const f of ["062_activity_functions", "061_activity_notices", "060_activities", "059_lead_conversion_safeguards", "058_opportunity_functions", "057_opportunities"]) {
+  for (const f of ["066_tender_activity_links", "065_tender_functions", "064_tender_documents", "063_tenders", "062_activity_functions", "061_activity_notices", "060_activities", "059_lead_conversion_safeguards", "058_opportunity_functions", "057_opportunities"]) {
     await db.exec(readFileSync(new URL(`../supabase/migrations/down/${f}.down.sql`, import.meta.url), "utf8"));
   }
   const left = await one(db, `SELECT to_regclass('public.opportunities') o, to_regclass('public.opportunity_history') h,

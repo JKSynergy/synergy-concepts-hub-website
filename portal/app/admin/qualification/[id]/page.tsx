@@ -16,6 +16,9 @@ import {
 import {
   ArchiveButton, BusinessesEditor, FitEditor, OrganisationLinker, SectionEditor, StatusChanger, VerifyButton, type LeadValues,
 } from "./lead-editors";
+import ConvertDialog from "./convert-dialog";
+import OpportunitiesSection from "../../pipeline/opportunities-section";
+import { loadOpportunities } from "../../pipeline/data";
 
 const fmtTime = (iso: string) =>
   new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Kampala" });
@@ -60,6 +63,8 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
         }))
       : [];
 
+  const opportunities = await loadOpportunities(supabase, people, { lead: id });
+  const canConvert = !archived && lead.status === "qualified" && opportunities.length < bizRowsCount(businesses);
   const personName = new Map(people.map((p) => [p.id, p.name]));
   const who = (pid: string | null) => (pid ? personName.get(pid) ?? "A former team member" : "System");
   const allContacts = contacts ?? [];
@@ -109,6 +114,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
         }
         actions={
           <>
+            {canConvert ? <ConvertDialog leadId={id} people={people} /> : null}
             {canEdit ? <StatusChanger leadId={id} status={lead.status} gaps={gaps} /> : null}
             {isAdmin ? <ArchiveButton leadId={id} archived={archived} /> : null}
           </>
@@ -204,6 +210,14 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
         )}
       </Section>
 
+      <OpportunitiesSection
+        rows={opportunities}
+        empty={lead.status === "qualified"
+          ? "Press Create opportunities to open one opportunity for each Synergy business pursuing this lead."
+          : "Opportunities are created once the lead is qualified."}
+        note="While this lead has opportunities it stays qualified, keeps its organisation, and keeps the businesses that have opportunities."
+      />
+
       <Section title="Needs" aside={edit("needs")}>
         {lead.needs ? <p style={{ whiteSpace: "pre-line", margin: 0 }}>{lead.needs}</p> : <p className="ux-muted" style={{ margin: 0 }}>Not described yet.</p>}
       </Section>
@@ -296,6 +310,8 @@ function historyLabel(h: { event: string; from_status: string | null; to_status:
     default: return h.event;
   }
 }
+
+const bizRowsCount = (b: unknown[] | null) => (b ?? []).length;
 
 function Row({ label, value, action }: { label: string; value: ReactNode; action?: ReactNode }) {
   return (

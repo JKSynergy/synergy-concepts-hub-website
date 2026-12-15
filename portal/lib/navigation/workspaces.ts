@@ -106,16 +106,17 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     // Client Acquisition (shared across all four businesses). Admin and staff only; finance
-    // has no access in this release. Pipeline, tenders and follow-ups are later phases, so
-    // until their screens exist the group shows a note, never placeholder links.
+    // has no access in this release. Tenders and follow-ups are later phases, so until
+    // their screens exist the group shows a note, never placeholder links.
     id: "business-development",
     label: "Business development",
     kind: "shared",
     items: [
       { href: "/admin/qualification", label: "Lead qualification", match: ["/admin/qualification"], roles: OPERATIONAL },
+      { href: "/admin/pipeline", label: "Sales pipeline", match: ["/admin/pipeline"], roles: OPERATIONAL },
     ],
     note: {
-      text: "Pipeline, tenders and follow-ups arrive in later phases.",
+      text: "Tenders and follow-ups arrive in later phases.",
       roles: OPERATIONAL,
     },
   },

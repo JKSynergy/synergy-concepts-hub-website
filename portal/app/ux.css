@@ -1109,3 +1109,56 @@ html[data-theme="dark"] .ux-dialog--full { box-shadow: none; }
   .ux .ux-leadtable th:nth-child(5) { min-width: 180px; }
   .ux .ux-leadtable td:nth-child(6) { max-width: 140px; overflow-wrap: anywhere; }
 }
+
+/* Sales pipeline (Client Acquisition, Phase 3): plain bordered blocks, sharp corners. */
+.ux-pipeline-totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--ux-line); border-bottom: 1px solid var(--ux-line); margin: 0 0 12px; }
+.ux-pipeline-totals > div { padding: 12px 16px 12px 0; display: grid; gap: 2px; }
+.ux-pipeline-totals > div + div { padding-left: 16px; border-left: 1px solid var(--ux-line); }
+.ux-pipeline-totals span { font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--ux-muted); }
+.ux-pipeline-totals b { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ux-pipeline-totals small { font-size: 12px; color: var(--ux-muted); }
+@media (max-width: 899px) {
+  .ux-pipeline-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ux-pipeline-totals > div:nth-child(3) { padding-left: 0; border-left: 0; }
+  .ux-pipeline-totals > div:nth-child(n+3) { border-top: 1px solid var(--ux-line); }
+}
+@media (min-width: 900px) {
+  .ux .ux-opptable th:first-child { min-width: 200px; }
+  .ux .ux-opptable th:nth-child(7) { min-width: 170px; }
+}
+.ux-statustabs a { padding: 10px 0 9px; font-size: 13.5px; color: var(--ux-muted); white-space: nowrap; border-bottom: 2px solid transparent; text-decoration: none; }
+.ux-statustabs a.is-on { color: var(--ux-ink); font-weight: 500; border-bottom-color: var(--ux-orange); }
+.ux-chip { display: inline-block; padding: 5px 10px; font-size: 13px; border: 1px solid var(--ux-line); color: var(--ux-muted); text-decoration: none; white-space: nowrap; }
+.ux-chip:hover { color: var(--ux-ink); border-color: var(--ux-line-strong); }
+.ux-chip.is-on { color: var(--ux-ink); border-color: var(--ux-strong); font-weight: 500; }
+.ux-board { display: grid; grid-template-columns: repeat(9, minmax(220px, 1fr)); gap: 10px; overflow-x: auto; padding-bottom: 8px; align-items: start; }
+.ux-board-col { border: 1px solid var(--ux-line); background: var(--ux-subtle); min-height: 120px; }
+.ux-board-col > header { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding: 10px 10px 8px; border-bottom: 1px solid var(--ux-line); }
+.ux-board-col > header b { font-size: 13px; font-weight: 600; }
+.ux-board-col > header .ux-count { font-size: 12px; color: var(--ux-muted); font-variant-numeric: tabular-nums; }
+.ux-board-col > header small { grid-column: 1 / -1; font-size: 11.5px; color: var(--ux-muted); font-variant-numeric: tabular-nums; }
+.ux-board-card { margin: 8px; padding: 10px; background: var(--ux-paper); border: 1px solid var(--ux-line); display: grid; gap: 2px; }
+.ux-board-card .ux-cell-sub { margin-top: 0; }
+.ux-board-card-foot { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.ux-board-card-foot .ux-btn { margin-left: auto; }
+.ux-initials { display: inline-grid; place-items: center; width: 24px; height: 24px; font-size: 11px; font-weight: 600; border: 1px solid var(--ux-line-strong); }
+.ux-initials.is-empty { color: var(--ux-muted); border-style: dashed; }
+.ux-board-picker { display: none; }
+@media (max-width: 767px) {
+  .ux-board-picker { display: flex; }
+  .ux-board { grid-template-columns: 1fr; overflow-x: visible; }
+  .ux-board-col { display: none; }
+  .ux-board[data-focus="opened"] .ux-board-col[data-stage="opened"],
+  .ux-board[data-focus="discovery"] .ux-board-col[data-stage="discovery"],
+  .ux-board[data-focus="needs_confirmed"] .ux-board-col[data-stage="needs_confirmed"],
+  .ux-board[data-focus="solution"] .ux-board-col[data-stage="solution"],
+  .ux-board[data-focus="proposal_preparation"] .ux-board-col[data-stage="proposal_preparation"],
+  .ux-board[data-focus="proposal_submitted"] .ux-board-col[data-stage="proposal_submitted"],
+  .ux-board[data-focus="follow_up"] .ux-board-col[data-stage="follow_up"],
+  .ux-board[data-focus="negotiation"] .ux-board-col[data-stage="negotiation"],
+  .ux-board[data-focus="decision_pending"] .ux-board-col[data-stage="decision_pending"] { display: block; }
+}
+.ux-convert-row { border: 1px solid var(--ux-line); padding: 10px 14px 14px; margin: 0 0 12px; }
+.ux-convert-row legend { padding: 0 6px; font-size: 14px; }
+.ux-convert-row[disabled] { background: var(--ux-subtle); }
+.ux-plainlist { margin: 0 0 12px; padding-left: 18px; font-size: 13.5px; display: grid; gap: 4px; }

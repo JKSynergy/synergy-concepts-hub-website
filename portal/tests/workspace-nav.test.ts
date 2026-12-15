@@ -68,15 +68,26 @@ test("clients and unknown roles get no admin navigation", () => {
   assert.deepEqual(navFor(null), []);
 });
 
-test("Business development: Lead qualification plus a note for later phases; admin and staff only", () => {
+test("Business development: Lead qualification, Sales pipeline and a note for later phases; admin and staff only", () => {
   const g = navFor("staff").find((x) => x.label === "Business development")!;
-  assert.deepEqual(g.items.map((i) => i.href), ["/admin/qualification"]);
+  assert.deepEqual(g.items.map((i) => i.href), ["/admin/qualification", "/admin/pipeline"]);
+  assert.deepEqual(g.items.map((i) => i.label), ["Lead qualification", "Sales pipeline"]);
   assert.match(g.note ?? "", /later phases/);
   assert.equal(adminRouteRedirect("staff", "/admin/qualification"), null);
   assert.equal(adminRouteRedirect("staff", "/admin/qualification/abc"), null);
   assert.equal(adminRouteRedirect("finance", "/admin/qualification"), "/admin/invoices");
   assert.equal(adminRouteRedirect("finance", "/admin/qualification/abc"), "/admin/invoices");
   assert.equal(adminRouteRedirect("client", "/admin/qualification"), "/client");
+  // Phase 3: the pipeline is for admin and staff; the permitted-moves screen is admin only.
+  for (const path of ["/admin/pipeline", "/admin/pipeline/board", "/admin/pipeline/abc"]) {
+    assert.equal(adminRouteRedirect("staff", path), null, path);
+    assert.equal(adminRouteRedirect("admin", path), null, path);
+    assert.equal(adminRouteRedirect("finance", path), "/admin/invoices", path);
+    assert.equal(adminRouteRedirect("client", path), "/client", path);
+  }
+  assert.equal(adminRouteRedirect("admin", "/admin/pipeline/stages"), null);
+  assert.equal(adminRouteRedirect("staff", "/admin/pipeline/stages"), "/admin");
+  assert.equal(adminRouteRedirect("finance", "/admin/pipeline/stages"), "/admin/invoices");
   assert.ok(navFor("admin").some((x) => x.label === "Business development"));
   assert.ok(!navFor("finance").some((x) => x.label === "Business development"));
   assert.deepEqual(navFor("client"), []);

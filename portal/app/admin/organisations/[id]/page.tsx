@@ -15,6 +15,8 @@ import ContactForm from "../contact-form";
 import LeadsSection, { type OrgLeadRow } from "./leads-section";
 import NewLeadForm from "../../qualification/new-lead-form";
 import { todayInKampala } from "@/lib/sales-leads/dates";
+import OpportunitiesSection from "../../pipeline/opportunities-section";
+import { loadOpportunities } from "../../pipeline/data";
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
@@ -83,6 +85,7 @@ export default async function OrganisationPage({ params }: { params: Promise<{ i
       .then((r) => r.data ?? []),
   ]);
 
+  const opportunities = await loadOpportunities(supabase, people, { organisation: id });
   const peopleName = new Map(people.map((p) => [p.id, p.name]));
   const account = (p: { id: string; full_name: string | null; company_name: string | null; email: string; archived_at: string | null }): Account => ({
     id: p.id,
@@ -197,6 +200,11 @@ export default async function OrganisationPage({ params }: { params: Promise<{ i
         ) : undefined}>
         <LeadsSection rows={leadRows} today={todayInKampala()} />
       </Section>
+
+      <OpportunitiesSection
+        rows={opportunities}
+        empty="Opportunities are created from this organisation's qualified leads."
+      />
 
       <Section title="Client accounts">
         <ClientAccountsSection

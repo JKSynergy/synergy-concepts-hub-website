@@ -60,9 +60,9 @@ export function landingFor(role: R): string {
 
 export const FINANCE_ALLOWED_PREFIXES = ["/admin/invoices", "/admin/finances", "/admin/reports", "/admin/clients", "/admin/projects", "/admin/agreements", "/admin/support", "/admin/operations", "/admin/systems/providers", "/admin/systems/reconciliation", "/admin/systems/monitoring", "/admin/systems/events", "/admin/systems/automation", "/admin/operations/provider-actions"] as const;
 /** Path prefixes ordinary staff may never use. */
-export const STAFF_BLOCKED_PREFIXES = ["/admin/invoices", "/admin/finances", "/admin/reports", "/admin/academy", "/admin/staff", "/admin/organisations/client-links"] as const;
+export const STAFF_BLOCKED_PREFIXES = ["/admin/invoices", "/admin/finances", "/admin/reports", "/admin/academy", "/admin/staff", "/admin/organisations/client-links", "/admin/pipeline/stages"] as const;
 /** Path prefixes only an admin may use. */
-export const ADMIN_ONLY_PREFIXES = ["/admin/academy", "/admin/staff", "/admin/organisations/client-links"] as const;
+export const ADMIN_ONLY_PREFIXES = ["/admin/academy", "/admin/staff", "/admin/organisations/client-links", "/admin/pipeline/stages"] as const;
 
 const under = (path: string, prefix: string) => path === prefix || path.startsWith(prefix + "/");
 

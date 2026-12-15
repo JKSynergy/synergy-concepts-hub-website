@@ -12,6 +12,9 @@ import ContactsSection, { type ContactRow } from "./contacts-section";
 import ClientAccountsSection, { type Account } from "./client-accounts-section";
 import type { OrganisationValues } from "../organisation-form";
 import ContactForm from "../contact-form";
+import LeadsSection, { type OrgLeadRow } from "./leads-section";
+import NewLeadForm from "../../qualification/new-lead-form";
+import { todayInKampala } from "@/lib/sales-leads/dates";
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
@@ -29,7 +32,7 @@ const AUDIT_LABELS: Record<string, string> = {
 export default async function OrganisationPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!isUuid(id)) notFound();
-  const { supabase, isAdmin } = await requireBusinessDevelopment();
+  const { supabase, isAdmin, user } = await requireBusinessDevelopment();
 
   const { data: org } = await supabase.from("organizations").select("*").eq("id", id).single();
   if (!org) notFound();
@@ -38,7 +41,7 @@ export default async function OrganisationPage({ params }: { params: Promise<{ i
 
   const [
     { data: businesses }, { data: contacts }, { data: linkedProfiles }, people, { data: mergedFrom }, { data: mergedInto },
-    duplicates, unlinkedProfiles, targets, history,
+    duplicates, unlinkedProfiles, targets, history, salesLeads,
   ] = await Promise.all([
     supabase.from("organization_businesses").select("business_code, relationship_status, account_owner_id, notes").eq("organization_id", id),
     supabase
@@ -71,6 +74,13 @@ export default async function OrganisationPage({ params }: { params: Promise<{ i
       ? supabase.from("audit_logs").select("id, action, actor_id, created_at, details").eq("record_id", id).order("created_at", { ascending: false }).limit(25)
           .then((r) => r.data ?? [])
       : Promise.resolve([]),
+    supabase
+      .from("sales_leads")
+      .select("id, reference, title, status, status_reason, next_action, next_action_on, owner_id, sales_lead_businesses(business, is_primary)")
+      .eq("organization_id", id)
+      .is("archived_at", null)
+      .order("created_at", { ascending: false })
+      .then((r) => r.data ?? []),
   ]);
 
   const peopleName = new Map(people.map((p) => [p.id, p.name]));
@@ -90,6 +100,13 @@ export default async function OrganisationPage({ params }: { params: Promise<{ i
   };
   const bizRows: BusinessRow[] = (businesses ?? []).map((b) => ({
     code: b.business_code, status: b.relationship_status, owner_id: b.account_owner_id, notes: b.notes,
+  }));
+  const leadRows: OrgLeadRow[] = salesLeads.map((l) => ({
+    id: l.id, reference: l.reference, title: l.title, status: l.status, status_reason: l.status_reason,
+    next_action: l.next_action, next_action_on: l.next_action_on,
+    owner: l.owner_id ? peopleName.get(l.owner_id) ?? "Former team member" : null,
+    businesses: ((l.sales_lead_businesses ?? []) as { business: string; is_primary: boolean }[])
+      .sort((a, b) => Number(b.is_primary) - Number(a.is_primary)).map((b) => b.business),
   }));
   const social = Object.entries((org.social_links ?? {}) as Record<string, string>);
   const canEdit = !archived;
@@ -173,6 +190,12 @@ export default async function OrganisationPage({ params }: { params: Promise<{ i
           <ContactForm orgId={id} triggerLabel="+ Add a contact" triggerClass="ux-textbtn ux-textbtn--strong" />
         ) : undefined}>
         <ContactsSection orgId={id} contacts={(contacts ?? []) as ContactRow[]} canEdit={canEdit} />
+      </Section>
+
+      <Section title="Leads" aside={canEdit ? (
+          <NewLeadForm people={people} fixedOrg={{ id, name: org.name }} currentUserId={user.id} triggerLabel="+ New lead" triggerClass="ux-textbtn ux-textbtn--strong" />
+        ) : undefined}>
+        <LeadsSection rows={leadRows} today={todayInKampala()} />
       </Section>
 
       <Section title="Client accounts">

@@ -133,3 +133,29 @@ test("status change: reasons match the status, New cannot be chosen, reopening n
   assert.ok(validateStatusChange({ status: "assessing", note: "Budget approved" }, "disqualified").ok);
   assert.ok(!validateStatusChange({ status: "qualified" }, "qualified").ok);
 });
+
+test("D2: Enquiries offers Qualify, not Convert to client; convertLead is admin-only", () => {
+  const actions = readFileSync("app/admin/leads/lead-actions.tsx", "utf8");
+  assert.ok(!actions.includes("convertLead"), "the Enquiries page no longer converts enquiries into portal accounts");
+  assert.ok(!/Convert to client"?\s*[<}]/.test(actions.replace("Converted to client", "")), "no Convert button");
+  assert.match(actions, /startQualificationFromEnquiry/);
+  const bookings = readFileSync("lib/actions/bookings.ts", "utf8");
+  const fn = bookings.slice(bookings.indexOf("export async function convertLead"));
+  const guard = fn.slice(0, fn.indexOf("inviteUserByEmail"));
+  assert.match(guard, /role !== "admin"\) return \{ error:/, "refused before any invitation is sent");
+});
+
+test("lead screens are admin and staff only: finance and clients are redirected", async () => {
+  const { adminRouteRedirect } = await import("../lib/security/roles.ts");
+  for (const p of ["/admin/qualification", "/admin/qualification/00000000-0000-0000-0000-000000000001"]) {
+    assert.equal(adminRouteRedirect("admin", p), null);
+    assert.equal(adminRouteRedirect("staff", p), null);
+    assert.equal(adminRouteRedirect("finance", p), "/admin/invoices");
+    assert.equal(adminRouteRedirect("client", p), "/client");
+  }
+  const page = readFileSync("app/admin/qualification/page.tsx", "utf8");
+  const detail = readFileSync("app/admin/qualification/[id]/page.tsx", "utf8");
+  assert.match(page, /requireBusinessDevelopment\(\)/);
+  assert.match(detail, /requireBusinessDevelopment\(\)/);
+  assert.match(detail, /isAdmin \? <ArchiveButton/, "archive is shown to administrators only");
+});

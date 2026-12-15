@@ -1,48 +1,49 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { convertLead, setLeadStatus } from "@/lib/actions/bookings";
+import { setLeadStatus } from "@/lib/actions/bookings";
+import { startQualificationFromEnquiry } from "@/lib/actions/sales-leads";
 import { useFeedback } from "@/components/ux/feedback";
 
+/**
+ * Enquiry actions. "Qualify" opens the enquiry's sales lead, creating it the first
+ * time (pressing it again, or by two people at once, opens the same lead). It does
+ * not contact the enquirer or create a portal account; the enquiry stays as received.
+ */
 export default function LeadActions({
   leadId,
   status,
   name,
-  email,
+  salesLead,
 }: {
   leadId: string;
   status: string;
   name?: string;
-  email?: string;
+  salesLead?: { id: string; reference: string } | null;
 }) {
   const router = useRouter();
   const { toast, confirm: askConfirm } = useFeedback();
   const [loading, setLoading] = useState(false);
+  const [qualifying, startQualify] = useTransition();
 
-  async function convert() {
-    const ok = await askConfirm({
-      title: "Convert to client?",
-      body: `This sends an account invitation to ${email ?? "the enquirer"} and marks ${name ?? "this enquiry"} as converted.`,
-      confirmLabel: "Convert and invite",
+  function qualify() {
+    startQualify(async () => {
+      const res = await startQualificationFromEnquiry(leadId);
+      if (res.error || !res.id) {
+        toast(res.error ?? "Qualification could not be started.", "error");
+        return;
+      }
+      router.push(`/admin/qualification/${res.id}`);
     });
-    if (!ok) return;
-    setLoading(true);
-    const res = await convertLead(leadId);
-    setLoading(false);
-    if (res.error) {
-      toast(res.error, "error");
-      return;
-    }
-    toast("Invitation sent. Client created.");
-    router.refresh();
   }
 
   async function mark(next: "contacted" | "archived") {
     if (next === "archived") {
       const ok = await askConfirm({
         title: "Archive enquiry?",
-        body: `${name ?? "This enquiry"} will be hidden from the open list. You can still find it with the status filter.`,
+        body: `${name ?? "This enquiry"} will be hidden from the open list. You can still find it with the status filter. Nothing is deleted.`,
         confirmLabel: "Archive",
         destructive: true,
       });
@@ -59,23 +60,31 @@ export default function LeadActions({
     router.refresh();
   }
 
-  if (status === "converted") {
-    return <span className="ux-muted">Converted to client</span>;
-  }
-
   return (
     <div className="ux-rowactions">
-      <button type="button" onClick={convert} disabled={loading} className="ux-textbtn ux-textbtn--strong">
-        {loading ? "Working…" : "Convert to client"}
-      </button>
-      {status !== "contacted" && (
-        <button type="button" onClick={() => mark("contacted")} disabled={loading} className="ux-textbtn">
-          Mark contacted
+      {salesLead ? (
+        <Link href={`/admin/qualification/${salesLead.id}`} className="ux-textbtn ux-textbtn--strong">
+          Lead {salesLead.reference}
+        </Link>
+      ) : (
+        <button type="button" onClick={qualify} disabled={qualifying} className="ux-textbtn ux-textbtn--strong">
+          {qualifying ? "Opening…" : "Qualify"}
         </button>
       )}
-      <button type="button" onClick={() => mark("archived")} disabled={loading} className="ux-textbtn ux-textbtn--danger">
-        Archive
-      </button>
+      {status === "converted" ? (
+        <span className="ux-muted">Converted to client</span>
+      ) : (
+        <>
+          {status !== "contacted" && (
+            <button type="button" onClick={() => mark("contacted")} disabled={loading} className="ux-textbtn">
+              Mark contacted
+            </button>
+          )}
+          <button type="button" onClick={() => mark("archived")} disabled={loading} className="ux-textbtn ux-textbtn--danger">
+            Archive
+          </button>
+        </>
+      )}
     </div>
   );
 }

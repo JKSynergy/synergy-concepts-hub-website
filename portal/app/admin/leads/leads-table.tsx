@@ -24,7 +24,9 @@ function excerpt(s: string, n = 110) {
   return flat.length > n ? flat.slice(0, n).trimEnd() + "…" : flat;
 }
 
-export default function LeadsTable({ rows }: { rows: Lead[] }) {
+export type SalesLeadLink = { id: string; reference: string; status: string };
+
+export default function LeadsTable({ rows, salesLeads = {} }: { rows: Lead[]; salesLeads?: Record<string, SalesLeadLink> }) {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("open");
 
@@ -108,7 +110,7 @@ export default function LeadsTable({ rows }: { rows: Lead[] }) {
                     <StatusMark tone={LEAD_TONE[l.status] ?? "neutral"}>{l.status}</StatusMark>
                   </td>
                   <td data-label="Next action">
-                    <LeadActions leadId={l.id} status={l.status} name={l.name} email={l.email} />
+                    <LeadActions leadId={l.id} status={l.status} name={l.name} salesLead={salesLeads[l.id] ?? null} />
                   </td>
                 </tr>
               ))}

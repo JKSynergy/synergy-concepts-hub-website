@@ -320,9 +320,13 @@ export async function setLeadStatus(
 }
 
 // Convert a lead into a client by sending a Supabase invite, then mark converted.
+// Administrators only (Client Acquisition Phase 2, decision D2): ordinary prospects
+// must never become portal accounts. The Enquiries page no longer offers this;
+// enquiries are qualified as sales leads instead, and real clients are invited
+// from Client accounts.
 export async function convertLead(leadId: string): Promise<ActionResult> {
-  const { supabase, isStaff } = await requireStaff();
-  if (!isStaff) return { error: "Forbidden" };
+  const { supabase, role } = await requireStaff();
+  if (role !== "admin") return { error: "Only an administrator can create a client account from an enquiry." };
 
   const { data: lead } = await supabase
     .from("leads")

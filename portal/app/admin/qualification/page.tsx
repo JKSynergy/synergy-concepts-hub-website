@@ -4,6 +4,7 @@ import { loadTeam, requireBusinessDevelopment } from "@/lib/organisations/access
 import NewLeadForm from "./new-lead-form";
 import { todayInKampala } from "@/lib/sales-leads/dates";
 import LeadsTable, { type LeadRow } from "./leads-table";
+import { followUpCell, loadSummaries } from "@/lib/activities/load";
 
 export default async function QualificationPage({
   searchParams,
@@ -31,7 +32,7 @@ export default async function QualificationPage({
   const orgIds = [...new Set(list.map((l) => l.organization_id).filter(Boolean))] as string[];
   const contactIds = [...new Set(list.map((l) => l.contact_id).filter(Boolean))] as string[];
 
-  const [{ data: businesses }, { data: orgNames }, { data: contacts }] = await Promise.all([
+  const [{ data: businesses }, { data: orgNames }, { data: contacts }, followUps] = await Promise.all([
     ids.length
       ? supabase.from("sales_lead_businesses").select("sales_lead_id, business, is_primary").in("sales_lead_id", ids)
       : Promise.resolve({ data: [] as { sales_lead_id: string; business: string; is_primary: boolean }[] }),
@@ -41,7 +42,9 @@ export default async function QualificationPage({
     contactIds.length
       ? supabase.from("organization_contacts").select("id, full_name").in("id", contactIds)
       : Promise.resolve({ data: [] as { id: string; full_name: string }[] }),
+    loadSummaries(supabase, "sales_lead", ids),
   ]);
+  const now = new Date();
 
   const bizByLead = new Map<string, { code: string; primary: boolean }[]>();
   for (const b of businesses ?? []) {
@@ -70,6 +73,7 @@ export default async function QualificationPage({
     overridden: Boolean(l.fit_override),
     next_action: l.next_action,
     next_action_on: l.next_action_on,
+    follow_up: followUpCell(followUps.get(l.id), now),
   }));
 
   return (

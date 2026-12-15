@@ -154,6 +154,8 @@ export default function PipelineTable({
                 <th>Value</th>
                 <th>Expected close</th>
                 <th>Next action</th>
+                <th>Next follow-up</th>
+                <th>Last interaction</th>
                 <th>Owner</th>
               </tr>
             </thead>
@@ -195,6 +197,25 @@ export default function PipelineTable({
                           </span>
                         </>
                       ) : <span className="ux-muted">None set</span>}
+                    </td>
+                    <td data-label="Next follow-up">
+                      {r.follow_up ? (
+                        <>
+                          <Link href={`/admin/activities/${r.follow_up.id}`}>{r.follow_up.subject}</Link>
+                          <span className={`ux-cell-sub${r.follow_up.state === "overdue" ? " ux-overdue" : ""}`}>
+                            {r.outcome !== "open" ? "Still open after closing · " : r.follow_up.state === "overdue" ? "Overdue · " : r.follow_up.state === "today" ? "Today · " : ""}
+                            {r.follow_up.due}{r.follow_up.open > 1 ? ` · ${r.follow_up.open} planned` : ""}
+                          </span>
+                        </>
+                      ) : <span className="ux-muted">None planned</span>}
+                    </td>
+                    <td data-label="Last interaction">
+                      {r.last ? (
+                        <>
+                          <Link href={`/admin/activities/${r.last.id}`}>{r.last.subject}</Link>
+                          <span className="ux-cell-sub">{r.last.at}</span>
+                        </>
+                      ) : <span className="ux-muted">None recorded</span>}
                     </td>
                     <td data-label="Owner">{r.owner ?? <span className="ux-muted">Not assigned</span>}</td>
                   </tr>

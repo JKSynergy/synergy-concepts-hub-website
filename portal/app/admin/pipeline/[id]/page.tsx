@@ -11,6 +11,9 @@ import { FIT_TONE, LEAD_STATUSES, labelOf } from "@/lib/sales-leads/vocab";
 import { STAGE_GAPS, VALUE_STATUSES, allowedMoves, reasonLabel, stageLabel, stagePosition, stageRequirements } from "@/lib/pipeline/stages";
 import { formatMoney } from "@/lib/pipeline/value";
 import { loadTransitions } from "../data";
+import ActivitySection from "../../activities/activity-section";
+import { NextFollowUpLine } from "../../activities/timeline";
+import { loadSummaries } from "@/lib/activities/load";
 import {
   CollaboratorsEditor, MoveButton, OwnerEditor, RelationshipPrompt, ReopenButton, SectionEditor, ValueEditor, type OppValues,
 } from "../opportunity-editors";
@@ -56,6 +59,7 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
   const next = isOpen && stagePosition(o.stage) < 9 ? moves.find((m) => stagePosition(m.to_stage) === stagePosition(o.stage) + 1) : undefined;
   const nextGaps = next ? (((await supabase.rpc("opportunity_stage_gaps", { p_id: id, p_stage: next.to_stage })).data ?? []) as string[]) : [];
   const lastClose = (history ?? []).find((h) => h.event === "stage_changed" && h.to_stage === o.stage);
+  const followUp = (await loadSummaries(supabase, "opportunity", [id])).get(id);
 
   const values: OppValues = {
     id: o.id, title: o.title, description: o.description, contact_id: o.contact_id, expected_close_on: o.expected_close_on,
@@ -103,6 +107,12 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
       {!isOpen && !isAdmin ? (
         <div className="ux-notice">This opportunity is closed. Only an administrator can reopen it.</div>
       ) : null}
+      {!isOpen && followUp && followUp.open_count > 0 ? (
+        <div className="ux-notice" role="status">
+          <b>{followUp.open_count} follow-up{followUp.open_count === 1 ? " is" : "s are"} still planned</b> although this opportunity is closed.
+          They were left open on purpose: complete, cancel or reschedule each one from the activities below.
+        </div>
+      ) : null}
 
       {isOpen ? (
         <div className="ux-notice ux-nextaction">
@@ -116,6 +126,14 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
             ) : <span className="ux-muted" style={{ fontSize: 13 }}>No date set</span>}
           </div>
           <SectionEditor section="next" opp={values} trigger="Update" triggerClass="ux-btn ux-btn--secondary ux-btn--sm" />
+        </div>
+      ) : null}
+      {isOpen ? (
+        <div className="ux-notice ux-nextaction">
+          <div>
+            <span className="ux-muted" style={{ fontSize: 12 }}>Next follow-up</span>
+            <NextFollowUpLine s={followUp} now={new Date()} />
+          </div>
         </div>
       ) : null}
 
@@ -215,6 +233,13 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
       <Section title="Notes" aside={edit("notes")}>
         {o.notes ? <p style={{ whiteSpace: "pre-line", margin: 0 }}>{o.notes}</p> : <p className="ux-muted" style={{ margin: 0 }}>No notes yet.</p>}
       </Section>
+
+      <ActivitySection
+        supabase={supabase} people={people} userId={user.id} kind="opportunity" id={id} organisationId={o.organization_id}
+        preset={{ organization_id: o.organization_id, opportunities: [id], leads: [o.sales_lead_id], contacts: o.contact_id ? [o.contact_id] : [], business: o.business }}
+        canAdd={!org?.archived_at}
+        note="Activities never change this opportunity's stage, value or outcome. Its stage history is kept separately below."
+      />
 
       <Section title="History">
         {(history ?? []).length === 0 ? <EmptyState title="No history yet" /> : (

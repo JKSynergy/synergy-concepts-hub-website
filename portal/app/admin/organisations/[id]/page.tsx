@@ -17,6 +17,7 @@ import NewLeadForm from "../../qualification/new-lead-form";
 import { todayInKampala } from "@/lib/sales-leads/dates";
 import OpportunitiesSection from "../../pipeline/opportunities-section";
 import { loadOpportunities } from "../../pipeline/data";
+import ActivitySection from "../../activities/activity-section";
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
@@ -204,6 +205,14 @@ export default async function OrganisationPage({ params }: { params: Promise<{ i
       <OpportunitiesSection
         rows={opportunities}
         empty="Opportunities are created from this organisation's qualified leads."
+      />
+
+      <ActivitySection
+        supabase={supabase} people={people} userId={user.id} kind="organization" id={id} organisationId={id}
+        preset={{ organization_id: id }} canAdd={!archived && !merged}
+        note={mergedFrom?.length
+          ? "Includes the activities of its contacts, leads and opportunities, and of the organisations merged into it."
+          : "Includes the activities of its contacts, leads and opportunities."}
       />
 
       <Section title="Client accounts">

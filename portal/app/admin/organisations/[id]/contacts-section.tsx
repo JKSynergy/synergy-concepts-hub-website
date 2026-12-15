@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useFeedback } from "@/components/ux/feedback";
@@ -55,7 +56,7 @@ export default function ContactsSection({ orgId, contacts, canEdit }: { orgId: s
           {rows.map((c) => (
             <tr key={c.id}>
               <td>
-                <span className="ux-cell-main">{c.full_name}</span>
+                <span className="ux-cell-main"><Link href={`/admin/contacts/${c.id}`}>{c.full_name}</Link></span>
                 <span className="ux-cell-sub">
                   {[c.job_title, c.department, c.profile_id ? "Has a client account" : null].filter(Boolean).join(" · ") || "—"}
                 </span>

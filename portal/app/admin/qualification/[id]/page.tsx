@@ -19,6 +19,9 @@ import {
 import ConvertDialog from "./convert-dialog";
 import OpportunitiesSection from "../../pipeline/opportunities-section";
 import { loadOpportunities } from "../../pipeline/data";
+import ActivitySection from "../../activities/activity-section";
+import { NextFollowUpLine } from "../../activities/timeline";
+import { loadSummaries } from "@/lib/activities/load";
 
 const fmtTime = (iso: string) =>
   new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Kampala" });
@@ -29,7 +32,7 @@ const money = (n: string | number | null, currency: string | null) =>
 export default async function LeadPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!isUuid(id)) notFound();
-  const { supabase, isAdmin } = await requireBusinessDevelopment();
+  const { supabase, isAdmin, user } = await requireBusinessDevelopment();
 
   const { data: lead } = await supabase.from("sales_leads").select("*").eq("id", id).single();
   if (!lead) notFound();
@@ -64,6 +67,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
       : [];
 
   const opportunities = await loadOpportunities(supabase, people, { lead: id });
+  const followUp = await loadSummaries(supabase, "sales_lead", [id]);
   const canConvert = !archived && lead.status === "qualified" && opportunities.length < bizRowsCount(businesses);
   const personName = new Map(people.map((p) => [p.id, p.name]));
   const who = (pid: string | null) => (pid ? personName.get(pid) ?? "A former team member" : "System");
@@ -136,6 +140,12 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
           ) : <span className="ux-muted" style={{ fontSize: 13 }}>No date set</span>}
         </div>
         {canEdit ? <SectionEditor section="next" lead={values} people={people} trigger="Update" triggerClass="ux-btn ux-btn--secondary ux-btn--sm" /> : null}
+      </div>
+      <div className="ux-notice ux-nextaction">
+        <div>
+          <span className="ux-muted" style={{ fontSize: 12 }}>Next follow-up</span>
+          <NextFollowUpLine s={followUp.get(id)} now={new Date()} />
+        </div>
       </div>
 
       {canEdit && working ? (
@@ -216,6 +226,13 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
           ? "Press Create opportunities to open one opportunity for each Synergy business pursuing this lead."
           : "Opportunities are created once the lead is qualified."}
         note="While this lead has opportunities it stays qualified, keeps its organisation, and keeps the businesses that have opportunities."
+      />
+
+      <ActivitySection
+        supabase={supabase} people={people} userId={user.id} kind="sales_lead" id={id} organisationId={lead.organization_id}
+        preset={{ organization_id: lead.organization_id, leads: [id], contacts: lead.contact_id ? [lead.contact_id] : [] }}
+        canAdd={!archived && !(org?.archived_at)}
+        note="Includes the activities of this lead's opportunities. Completing an activity never changes the lead's status or next action."
       />
 
       <Section title="Needs" aside={edit("needs")}>

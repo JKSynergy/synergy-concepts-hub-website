@@ -3,6 +3,7 @@
 // Timelines use activity_ids_for (migration 062), which returns each activity once
 // however many links it has, and includes merged organisation sources (A14).
 import type { createClient } from "@/lib/supabase/server";
+import { dueState, formatDue, formatMoment } from "./dates.ts";
 
 type Supa = Awaited<ReturnType<typeof createClient>>;
 export type Person = { id: string; name: string };
@@ -160,6 +161,26 @@ export async function loadSummaries(supabase: Supa, kind: "opportunity" | "sales
   if (ids.length === 0) return new Map();
   const { data } = await supabase.rpc("activity_summaries", { p_kind: kind, p_ids: ids.slice(0, 2000) });
   return new Map(((data ?? []) as Summary[]).map((s) => [s.record_id, s]));
+}
+
+/** A list cell for the next follow-up, computed on the server at page load (Kampala time). */
+export type FollowUpCell = { id: string; subject: string; due: string; state: "overdue" | "today" | "upcoming" | null; open: number } | null;
+export function followUpCell(s: Summary | undefined, now: Date = new Date()): FollowUpCell {
+  if (!s?.next_activity_id) return null;
+  return {
+    id: s.next_activity_id,
+    subject: s.next_subject ?? "",
+    due: formatDue(s.next_due_on, s.next_due_time),
+    state: dueState("planned", s.next_due_on, s.next_due_time, now),
+    open: Number(s.open_count ?? 0),
+  };
+}
+
+/** "Last interaction" cell: the most recent completed activity, computed on the server. */
+export type LastCell = { id: string; subject: string; kind: string; at: string } | null;
+export function lastCell(s: Summary | undefined): LastCell {
+  if (!s?.last_activity_id) return null;
+  return { id: s.last_activity_id, subject: s.last_subject ?? "", kind: s.last_kind ?? "", at: s.last_at ? formatMoment(s.last_at) : "" };
 }
 
 /** Pickers for the activity form: organisations, and their contacts, leads and opportunities. */

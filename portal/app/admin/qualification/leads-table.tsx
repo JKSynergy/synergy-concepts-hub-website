@@ -6,6 +6,7 @@ import { EmptyState, StatusMark } from "@/components/ux/primitives";
 import { BUSINESS_UNITS, businessLabel } from "@/lib/business-units";
 import { FIT_BANDS, FIT_BAND_LABELS, type FitBand } from "@/lib/sales-leads/fit";
 import { formatDay, isOverdue as overdue } from "@/lib/sales-leads/dates";
+import type { FollowUpCell } from "@/lib/activities/load";
 import { FIT_TONE, LEAD_SOURCES, LEAD_STATUSES, STATUS_TONE, labelOf, reasonLabel } from "@/lib/sales-leads/vocab";
 
 export type LeadRow = {
@@ -25,6 +26,8 @@ export type LeadRow = {
   overridden: boolean;
   next_action: string | null;
   next_action_on: string | null;
+  /** Phase 4: the earliest planned follow-up (lead and its opportunities), computed on the server. */
+  follow_up?: FollowUpCell;
 };
 
 const fmtDate = formatDay;
@@ -145,6 +148,7 @@ export default function LeadsTable({
                 <th>Businesses</th>
                 <th>Fit</th>
                 <th>Next action</th>
+                <th>Next follow-up</th>
                 <th>Owner</th>
                 <th>Status</th>
               </tr>
@@ -185,6 +189,7 @@ export default function LeadsTable({
                       </>
                     ) : <span className="ux-muted">None set</span>}
                   </td>
+                  <td data-label="Next follow-up"><FollowUp cell={r.follow_up ?? null} /></td>
                   <td data-label="Owner">{r.owner ?? <span className="ux-muted">Not assigned</span>}</td>
                   <td data-label="Status">
                     <StatusMark tone={STATUS_TONE[r.status] ?? "neutral"}>{labelOf(LEAD_STATUSES, r.status)}</StatusMark>
@@ -196,6 +201,18 @@ export default function LeadsTable({
           </table>
         </div>
       )}
+    </>
+  );
+}
+
+function FollowUp({ cell }: { cell: FollowUpCell }) {
+  if (!cell) return <span className="ux-muted">None planned</span>;
+  return (
+    <>
+      <Link href={`/admin/activities/${cell.id}`}>{cell.subject}</Link>
+      <span className={`ux-cell-sub${cell.state === "overdue" ? " ux-overdue" : ""}`}>
+        {cell.state === "overdue" ? "Overdue · " : cell.state === "today" ? "Today · " : ""}{cell.due}{cell.open > 1 ? ` · ${cell.open} planned` : ""}
+      </span>
     </>
   );
 }

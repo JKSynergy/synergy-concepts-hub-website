@@ -5,6 +5,7 @@ import { todayInKampala } from "@/lib/sales-leads/dates";
 import { parseFilters } from "@/lib/pipeline/filters";
 import { loadOpportunities } from "./data";
 import PipelineTable from "./pipeline-table";
+import { followUpCell, lastCell, loadSummaries } from "@/lib/activities/load";
 
 export default async function PipelinePage({
   searchParams,
@@ -13,7 +14,10 @@ export default async function PipelinePage({
 }) {
   const { supabase, user, isAdmin } = await requireBusinessDevelopment();
   const people = await loadTeam(supabase);
-  const rows = await loadOpportunities(supabase, people);
+  const loaded = await loadOpportunities(supabase, people);
+  const summaries = await loadSummaries(supabase, "opportunity", loaded.map((o) => o.id));
+  const now = new Date();
+  const rows = loaded.map((o) => ({ ...o, follow_up: followUpCell(summaries.get(o.id), now), last: lastCell(summaries.get(o.id)) }));
   const filters = parseFilters(await searchParams);
 
   return (

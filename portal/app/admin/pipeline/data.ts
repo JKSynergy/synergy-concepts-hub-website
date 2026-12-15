@@ -1,6 +1,7 @@
 // Server-side loading for the pipeline screens. Reads run as the signed-in user,
 // so RLS applies (admin and staff only).
 import type { createClient } from "@/lib/supabase/server";
+import type { FollowUpCell, LastCell } from "@/lib/activities/load";
 
 type Supa = Awaited<ReturnType<typeof createClient>>;
 
@@ -28,6 +29,9 @@ export type OpportunityRow = {
   next_action: string | null;
   next_action_on: string | null;
   created_at: string;
+  /** Phase 4 list columns (A16), set by the pipeline page from activity_summaries. */
+  follow_up?: FollowUpCell;
+  last?: LastCell;
 };
 
 const COLUMNS =

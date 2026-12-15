@@ -73,3 +73,18 @@ export function ActivityTimeline({
     </div>
   );
 }
+
+/** "Next follow-up" for a lead or opportunity (A8: shown beside, never replacing, the next action). */
+export function NextFollowUpLine({ s, now }: {
+  s: { next_activity_id: string | null; next_subject: string | null; next_due_on: string | null; next_due_time: string | null; open_count: number } | undefined;
+  now: Date;
+}) {
+  if (!s?.next_activity_id) return <span className="ux-muted" style={{ fontSize: 13 }}>No follow-up planned</span>;
+  return (
+    <span style={{ fontSize: 13 }}>
+      <Link href={`/admin/activities/${s.next_activity_id}`}>{s.next_subject}</Link>{" · "}
+      <DueText a={{ status: "planned", due_on: s.next_due_on, due_time: s.next_due_time }} now={now} />
+      {s.open_count > 1 ? <span className="ux-muted"> · {s.open_count} planned</span> : null}
+    </span>
+  );
+}

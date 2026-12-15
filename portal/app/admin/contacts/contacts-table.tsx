@@ -64,7 +64,7 @@ export default function ContactsTable({ rows, hasOrganisations }: { rows: Contac
               {filtered.map((c) => (
                 <tr key={c.id}>
                   <td>
-                    <span className="ux-cell-main">{c.full_name}</span>
+                    <span className="ux-cell-main"><Link href={`/admin/contacts/${c.id}`}>{c.full_name}</Link></span>
                     <span className="ux-cell-sub">{[c.job_title, c.department].filter(Boolean).join(" · ") || "—"}</span>
                   </td>
                   <td data-label="Organisation">

@@ -111,6 +111,18 @@ export async function createDb({ upTo } = {}) {
         public.opportunity_collaborators, public.opportunity_history TO authenticated;
     `);
   }
+  if (!upTo || upTo >= "060_activities.sql") {
+    await db.exec(`
+      REVOKE ALL ON public.activities, public.activity_links, public.activity_history FROM PUBLIC, anon, authenticated;
+      GRANT SELECT ON public.activities, public.activity_links, public.activity_history TO authenticated;
+    `);
+  }
+  if (!upTo || upTo >= "061_activity_notices.sql") {
+    await db.exec(`
+      REVOKE ALL ON public.activity_notices, public.staff_notification_preferences FROM PUBLIC, anon, authenticated;
+      GRANT SELECT ON public.activity_notices, public.staff_notification_preferences TO authenticated;
+    `);
+  }
   if (!upTo || upTo >= "056_enquiry_safeguards.sql") {
     await db.exec("REVOKE DELETE, TRUNCATE ON public.leads FROM authenticated, anon;");
   }

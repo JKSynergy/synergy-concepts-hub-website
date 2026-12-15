@@ -1,0 +1,31 @@
+-- Reverses 062_activity_functions.sql. Drops the functions only; activities,
+-- links, history and notices stay. Apply before down/061 and down/060.
+BEGIN;
+DROP FUNCTION IF EXISTS public.activity_summaries(TEXT, UUID[]);
+DROP FUNCTION IF EXISTS public.activity_ids_for(TEXT, UUID);
+DROP FUNCTION IF EXISTS public.save_notification_preferences(UUID, JSONB);
+DROP FUNCTION IF EXISTS public.mark_activity_notices_read(UUID[]);
+DROP FUNCTION IF EXISTS public.archive_activity(UUID, TEXT);
+DROP FUNCTION IF EXISTS public.reopen_activity(UUID, DATE, TEXT, TEXT);
+DROP FUNCTION IF EXISTS public.cancel_activity(UUID, TEXT);
+DROP FUNCTION IF EXISTS public.complete_activity(UUID, JSONB);
+DROP FUNCTION IF EXISTS public.reschedule_activity(UUID, DATE, TEXT, TEXT);
+DROP FUNCTION IF EXISTS public.assign_activity(UUID, UUID, TEXT);
+DROP FUNCTION IF EXISTS public.set_activity_links(UUID, JSONB);
+DROP FUNCTION IF EXISTS public.save_activity(UUID, JSONB);
+DROP FUNCTION IF EXISTS public.activity_create(JSONB, UUID);
+DROP FUNCTION IF EXISTS public.activity_apply_next_action(UUID, JSONB, TEXT, DATE);
+DROP FUNCTION IF EXISTS public.activity_notify(UUID, UUID, TEXT);
+DROP FUNCTION IF EXISTS public.activity_assert_planned(public.activities);
+DROP FUNCTION IF EXISTS public.activity_assert_owner_or_admin(public.activities);
+DROP FUNCTION IF EXISTS public.activity_assert_can_edit(public.activities);
+DROP FUNCTION IF EXISTS public.activity_is_owner_or_admin(public.activities);
+DROP FUNCTION IF EXISTS public.activity_check_occurred(TIMESTAMPTZ);
+DROP FUNCTION IF EXISTS public.activity_check_due(DATE, TIME);
+DROP FUNCTION IF EXISTS public.activity_uuid_array(JSONB, TEXT);
+DROP FUNCTION IF EXISTS public.activity_moment(JSONB, TEXT);
+DROP FUNCTION IF EXISTS public.activity_time_of_day(TEXT);
+DROP FUNCTION IF EXISTS public.activity_date(JSONB, TEXT);
+DROP FUNCTION IF EXISTS public.activity_set_note(TEXT);
+DROP FUNCTION IF EXISTS public.activity_lock(UUID);
+COMMIT;

@@ -68,11 +68,19 @@ test("clients and unknown roles get no admin navigation", () => {
   assert.deepEqual(navFor(null), []);
 });
 
-test("Business development: Lead qualification, Sales pipeline and a note for later phases; admin and staff only", () => {
+test("Business development: Lead qualification, Sales pipeline, Follow-ups and a note for tenders; admin and staff only", () => {
   const g = navFor("staff").find((x) => x.label === "Business development")!;
-  assert.deepEqual(g.items.map((i) => i.href), ["/admin/qualification", "/admin/pipeline"]);
-  assert.deepEqual(g.items.map((i) => i.label), ["Lead qualification", "Sales pipeline"]);
-  assert.match(g.note ?? "", /later phases/);
+  assert.deepEqual(g.items.map((i) => i.href), ["/admin/qualification", "/admin/pipeline", "/admin/activities"]);
+  assert.deepEqual(g.items.map((i) => i.label), ["Lead qualification", "Sales pipeline", "Follow-ups"]);
+  assert.equal(g.items[2].badge, "followups", "the Follow-ups link carries the due count (A15)");
+  assert.match(g.note ?? "", /Tenders arrive in a later phase/);
+  // Phase 4: follow-ups and the contact page are for admin and staff only.
+  for (const path of ["/admin/activities", "/admin/activities/abc", "/admin/contacts/abc"]) {
+    assert.equal(adminRouteRedirect("staff", path), null, path);
+    assert.equal(adminRouteRedirect("admin", path), null, path);
+    assert.equal(adminRouteRedirect("finance", path), "/admin/invoices", path);
+    assert.equal(adminRouteRedirect("client", path), "/client", path);
+  }
   assert.equal(adminRouteRedirect("staff", "/admin/qualification"), null);
   assert.equal(adminRouteRedirect("staff", "/admin/qualification/abc"), null);
   assert.equal(adminRouteRedirect("finance", "/admin/qualification"), "/admin/invoices");

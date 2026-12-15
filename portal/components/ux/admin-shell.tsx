@@ -67,11 +67,14 @@ export function AdminShell({
   role,
   userLabel,
   userRole,
+  counts = {},
   children,
 }: {
   role: Role | null;
   userLabel: string;
   userRole: string;
+  /** Badge counts by NavItem.badge key, computed by the layout on each load. */
+  counts?: Partial<Record<"followups", number>>;
   children: ReactNode;
 }) {
   const pathname = usePathname() ?? "";
@@ -81,7 +84,7 @@ export function AdminShell({
     // A group whose only link has the same name shows the link alone (no repeated label).
     label: g.items.length === 1 && g.items[0].label === g.label && !g.note ? undefined : g.label,
     ariaLabel: g.label,
-    items: g.items,
+    items: g.items.map((i) => (i.badge ? { ...i, count: counts[i.badge] ?? 0 } : i)),
     note: g.note,
     sectionBefore: i === 0 && g.kind === "workspace" ? "Businesses" : i === firstShared ? "Shared services" : undefined,
   }));

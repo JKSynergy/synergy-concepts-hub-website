@@ -4,7 +4,7 @@
 //   catalog.json             columns, constraints, indexes, policies, triggers, grants, functions, views
 //   manifest.json            row counts and sha256 per file
 // DEV only: the same guard as every Phase 2C script. Never prints keys or rows.
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
+import { writeFileSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { assertDevTarget, assertDbUrlMatchesRef, GuardError } from "./phase2c-guard.mjs";
@@ -65,17 +65,19 @@ export async function snapshotDev({ env = process.env } = {}) {
   return { dir, manifest };
 }
 
+/** The only project this script may snapshot. The URL's ref must equal it (assertDevTarget). */
+export const SNAPSHOT_PROJECT_REF = "outuocpsotiozkpyksex";
+
+/**
+ * Settings come from the environment the caller provides, like every Phase 2C script
+ * (`npm run phase2c:snapshot` loads .env.phase2c with --env-file). The project ref is pinned
+ * here, so a different URL in the environment is refused before any connection is made.
+ */
+export const snapshotEnv = (base = process.env) => ({ ...base, PHASE2C_DEV_PROJECT_REF: SNAPSHOT_PROJECT_REF });
+
 const isMain = process.argv[1] && resolve(process.argv[1]).endsWith("phase2c-dev-snapshot.mjs");
 if (isMain) {
-  const env = {};
-  if (existsSync(".env.phase2c")) {
-    readFileSync(".env.phase2c", "utf8").split("\n").forEach((l) => {
-      const m = l.match(/^\s*([^#][^=]*)=(.*)$/);
-      if (m) env[m[1].trim()] = m[2].trim();
-    });
-  }
-  env.PHASE2C_DEV_PROJECT_REF = "outuocpsotiozkpyksex";
-  snapshotDev({ env })
+  snapshotDev({ env: snapshotEnv() })
     .then(({ dir, manifest }) => {
       const data = manifest.files.filter((f) => f.file.startsWith("data/"));
       console.log(`[snapshot] ${data.length} tables, ${data.reduce((n, f) => n + f.rows, 0)} rows; catalog ${manifest.files.find((f) => f.file === "catalog.json").rows} entries`);

@@ -15,6 +15,7 @@
     "phase2c:verify:file": "node --env-file=.phase2c.dev.env scripts/phase2c-verify.mjs",
     "phase2c:dev": "node scripts/phase2c-dev-server.mjs",
     "phase2c:cred": "node scripts/phase2c-credential.mjs",
+    "phase2c:snapshot": "node --env-file=.env.phase2c scripts/phase2c-dev-snapshot.mjs",
     "phase2c:migrate:013": "node scripts/apply-migration-013.mjs"
   },
   "dependencies": {

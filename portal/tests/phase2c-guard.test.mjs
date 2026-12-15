@@ -132,3 +132,30 @@ test("migrations 001–012 are byte-identical to what is installed on DEV (no re
   for (const [f, h] of Object.entries(expected)) assert.equal(actual[f], h, `${f} changed`);
   assert.ok(Object.keys(actual).every((f) => f in expected || /^01[3-9]|^0[2-9]\d/.test(f)), "unexpected migration file among 001–012");
 });
+
+// ── DEV snapshot: settings from the caller's environment, project pinned (P14) ──────
+test("snapshot: pins the DEV project and takes every other setting from the caller's environment", async () => {
+  const { snapshotEnv, SNAPSHOT_PROJECT_REF } = await import("../scripts/phase2c-dev-snapshot.mjs");
+  assert.equal(SNAPSHOT_PROJECT_REF, "outuocpsotiozkpyksex");
+  assert.ok(ALLOWED_DEV_REFS.includes(SNAPSHOT_PROJECT_REF));
+  // A caller cannot override the pinned ref.
+  const env = snapshotEnv({ PHASE2C_DEV_PROJECT_REF: "abcdefghijklmnopqrst", NEXT_PUBLIC_SUPABASE_URL: "https://x" });
+  assert.equal(env.PHASE2C_DEV_PROJECT_REF, SNAPSHOT_PROJECT_REF);
+  assert.equal(env.NEXT_PUBLIC_SUPABASE_URL, "https://x");
+  // The npm script is how .env.phase2c reaches it.
+  const pkg = JSON.parse(readFileSync("package.json", "utf8"));
+  assert.equal(pkg.scripts["phase2c:snapshot"], "node --env-file=.env.phase2c scripts/phase2c-dev-snapshot.mjs");
+});
+
+test("snapshot: refuses before connecting when the environment is missing or points at another project", async () => {
+  const { snapshotDev, snapshotEnv } = await import("../scripts/phase2c-dev-snapshot.mjs");
+  const keys = { NEXT_PUBLIC_SUPABASE_ANON_KEY: "anon-key-value-123456", SUPABASE_SERVICE_ROLE_KEY: "service-key-value-123456" };
+  // Nothing in the environment: refused, and no file is read as a fallback.
+  await assert.rejects(snapshotDev({ env: snapshotEnv({}) }), (e) => e instanceof GuardError && /Missing required environment variables/.test(e.message));
+  // Another project's URL: refused because it does not match the pinned DEV ref.
+  const other = snapshotEnv({ ...keys, NEXT_PUBLIC_SUPABASE_URL: "https://abcdefghijklmnopqrst.supabase.co", PHASE2C_DB_URL: "postgresql://u:p@db.abcdefghijklmnopqrst.supabase.co:5432/postgres" });
+  await assert.rejects(snapshotDev({ env: other }), (e) => e instanceof GuardError && /does not equal the URL's project ref/.test(e.message));
+  // DEV URL but a database URL for another project: refused.
+  const mixed = snapshotEnv({ ...keys, NEXT_PUBLIC_SUPABASE_URL: `https://${DEV_REF}.supabase.co`, PHASE2C_DB_URL: "postgresql://u:p@db.abcdefghijklmnopqrst.supabase.co:5432/postgres" });
+  await assert.rejects(snapshotDev({ env: mixed }), (e) => e instanceof GuardError);
+});

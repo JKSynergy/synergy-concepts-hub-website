@@ -1,11 +1,11 @@
 # Client Acquisition, Phase 3: Sales Pipeline (plan for review)
 
-**Status:** plan only. Nothing in this document is implemented. No migration, table, screen or action has been
-created, and the DEV database has not been changed.
+**Status (15 Dec 2026):** approved (decisions P1–P14) and implemented on DEV only. See
+`CLIENT-ACQUISITION-PHASE-3.md` for what was built, the test results and the known limitations. Not pushed, merged or
+deployed. The text below is the plan as approved and has not been updated to match the implementation.
 
-Branch `portal/client-acquisition-phase-1` at `f09ec24`, working tree clean. DEV `outuocpsotiozkpyksex` is at
-migration 056 (re-checked read-only: `apply-migrations-054-056.mjs --verify-only` PASS 28/28). Nothing has been pushed,
-merged or deployed.
+*Original status at planning time:* plan only. Branch `portal/client-acquisition-phase-1` at `f09ec24`; DEV at
+migration 056 (`apply-migrations-054-056.mjs --verify-only` PASS 28/28).
 
 ---
 

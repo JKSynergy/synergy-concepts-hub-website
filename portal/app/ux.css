@@ -1075,3 +1075,28 @@ html[data-theme="dark"] .ux-dialog--full { box-shadow: none; }
 .ux-row.ux-row--plain { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 /* Rows that start with a checkbox: checkbox, main text, end column. */
 .ux-row.ux-row--pick { grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; cursor: pointer; }
+
+/* Lead qualification (Client Acquisition, Phase 2) */
+.ux-statustabs { display: flex; gap: 22px; border-bottom: 1px solid var(--ux-line); margin-bottom: 18px; overflow-x: auto; }
+.ux-statustabs button {
+  padding: 10px 0 9px; font: inherit; font-size: 13.5px; color: var(--ux-muted); white-space: nowrap; background: none;
+  border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; cursor: pointer;
+}
+.ux-statustabs button:hover { color: var(--ux-ink); }
+.ux-statustabs button[aria-pressed="true"] { color: var(--ux-ink); font-weight: 500; border-bottom-color: var(--ux-orange); }
+.ux-statustabs .ux-count { margin-left: 6px; font-size: 12px; color: var(--ux-muted); font-variant-numeric: tabular-nums; }
+.ux-overdue { color: var(--ux-orange-text); font-weight: 500; }
+.ux-nextaction { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: center; border-left-color: var(--ux-orange); }
+.ux-nextaction b { display: block; font-size: 14px; }
+.ux-fit { width: 100%; border-collapse: collapse; }
+.ux-fit th, .ux-fit td { text-align: left; padding: 10px 16px 10px 0; border-bottom: 1px solid var(--ux-line); vertical-align: top; font-size: 13.5px; }
+.ux-fit th { font-weight: 500; width: 140px; }
+.ux-fit td small { display: block; color: var(--ux-muted); font-size: 12px; }
+.ux-bizpick { display: grid; gap: 10px; }
+.ux-bizpick-row { display: grid; grid-template-columns: 22px minmax(0, 180px) minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.ux-bizpick-row .ux-muted { font-size: 12px; }
+@media (max-width: 720px) {
+  .ux-bizpick-row { grid-template-columns: 22px minmax(0, 1fr) auto; }
+  .ux-bizpick-row .ux-input { grid-column: 2 / -1; }
+  .ux-nextaction { grid-template-columns: 1fr; }
+}

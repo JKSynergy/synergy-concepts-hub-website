@@ -99,11 +99,17 @@ export default function OrganisationForm({
   people,
   triggerLabel,
   triggerClass = "ux-btn ux-btn--primary",
+  defaults,
+  onCreated,
 }: {
   initial?: OrganisationValues;
   people: Person[];
   triggerLabel: string;
   triggerClass?: string;
+  /** Starting values for a new organisation (e.g. from a website enquiry). */
+  defaults?: Partial<OrganisationValues>;
+  /** Called with the new id instead of opening the organisation's page. */
+  onCreated?: (id: string) => void | Promise<void>;
 }) {
   const router = useRouter();
   const { toast } = useFeedback();
@@ -113,7 +119,7 @@ export default function OrganisationForm({
   const [dupes, setDupes] = useState<DuplicateCandidate[] | null>(null);
   const [pending, setPending] = useState<Record<string, unknown> | null>(null);
   const editing = Boolean(initial);
-  const v = initial;
+  const v = (initial ?? defaults) as OrganisationValues | undefined;
 
   function close() {
     setOpen(false);
@@ -125,7 +131,7 @@ export default function OrganisationForm({
   async function submit(payload: Record<string, unknown>, confirm: boolean) {
     setSaving(true);
     setError("");
-    const res = await saveOrganisation(v?.id ?? null, payload, confirm);
+    const res = await saveOrganisation(initial?.id ?? null, payload, confirm);
     setSaving(false);
     if (res.duplicates) {
       setPending(payload);
@@ -139,7 +145,8 @@ export default function OrganisationForm({
     }
     toast(editing ? "Organisation saved." : "Organisation created.");
     close();
-    if (!editing && res.id) router.push(`/admin/organisations/${res.id}`);
+    if (!editing && res.id && onCreated) await onCreated(res.id);
+    else if (!editing && res.id) router.push(`/admin/organisations/${res.id}`);
     else router.refresh();
   }
 

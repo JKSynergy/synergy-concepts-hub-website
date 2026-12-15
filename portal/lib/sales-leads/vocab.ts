@@ -103,6 +103,12 @@ export const QUALIFICATION_GAPS: Record<string, string> = {
   verification: "Verify the externally sourced information",
 };
 
+type Tone = "neutral" | "info" | "success" | "warning" | "danger";
+export const STATUS_TONE: Record<string, Tone> = {
+  new: "neutral", assessing: "info", awaiting_info: "warning", qualified: "success", on_hold: "neutral", disqualified: "danger",
+};
+export const FIT_TONE: Record<string, Tone> = { strong: "success", possible: "info", weak: "danger", insufficient: "neutral" };
+
 export const inList = (list: readonly { value: string }[], v: unknown): v is string =>
   typeof v === "string" && list.some((o) => o.value === v);
 

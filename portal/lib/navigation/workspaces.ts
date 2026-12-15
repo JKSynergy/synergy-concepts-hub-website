@@ -111,9 +111,11 @@ export const NAV_GROUPS: NavGroup[] = [
     id: "business-development",
     label: "Business development",
     kind: "shared",
-    items: [],
+    items: [
+      { href: "/admin/qualification", label: "Lead qualification", match: ["/admin/qualification"], roles: OPERATIONAL },
+    ],
     note: {
-      text: "Pipeline, tenders and follow-ups arrive in later phases. Start with Organisations.",
+      text: "Pipeline, tenders and follow-ups arrive in later phases.",
       roles: OPERATIONAL,
     },
   },

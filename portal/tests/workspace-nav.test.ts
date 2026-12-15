@@ -68,10 +68,15 @@ test("clients and unknown roles get no admin navigation", () => {
   assert.deepEqual(navFor(null), []);
 });
 
-test("Business development is a note until its screens exist; admin and staff only", () => {
+test("Business development: Lead qualification plus a note for later phases; admin and staff only", () => {
   const g = navFor("staff").find((x) => x.label === "Business development")!;
-  assert.equal(g.items.length, 0);
+  assert.deepEqual(g.items.map((i) => i.href), ["/admin/qualification"]);
   assert.match(g.note ?? "", /later phases/);
+  assert.equal(adminRouteRedirect("staff", "/admin/qualification"), null);
+  assert.equal(adminRouteRedirect("staff", "/admin/qualification/abc"), null);
+  assert.equal(adminRouteRedirect("finance", "/admin/qualification"), "/admin/invoices");
+  assert.equal(adminRouteRedirect("finance", "/admin/qualification/abc"), "/admin/invoices");
+  assert.equal(adminRouteRedirect("client", "/admin/qualification"), "/client");
   assert.ok(navFor("admin").some((x) => x.label === "Business development"));
   assert.ok(!navFor("finance").some((x) => x.label === "Business development"));
   assert.deepEqual(navFor("client"), []);

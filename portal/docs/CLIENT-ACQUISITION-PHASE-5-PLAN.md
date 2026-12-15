@@ -250,7 +250,10 @@ through RPCs, `updated_at` triggers where mutable, no DELETE (trigger), FKs `ON 
 ### 6.2 `tender_businesses`
 
 `tender_id`, `business` → `business_units`, `is_lead BOOLEAN`, `services` ≤ 300. PK `(tender_id, business)`.
-Exactly one lead business, enforced by a deferred constraint trigger (Phase 2 pattern). The set is frozen after
+Exactly one lead business, enforced by a deferred constraint trigger (Phase 2 pattern). Any of the four businesses
+may be added whether or not it has an `organization_businesses` relationship with the issuer; registering or winning
+a tender never creates or changes that relationship. On award, administrators are prompted to set it up manually (Q5,
+T21). The set is frozen after
 `approved`, unless an admin reopens.
 
 ### 6.3 `tender_team`
@@ -271,7 +274,7 @@ change is written to history. A generated band is computed by an IMMUTABLE funct
 | Column | Rule |
 |---|---|
 | `id`, `tender_id` | |
-| `category` | CHECK `eligibility`, `statutory_document`, `company_profile`, `experience`, `technical_proposal`, `financial_proposal`, `form`, `sample_or_portfolio`, `bid_security`, `site_visit`, `other` |
+| `category` | CHECK `eligibility`, `statutory_document`, `company_profile`, `experience`, `technical_proposal`, `financial_proposal`, `form`, `sample_or_portfolio`, `security_or_bond` (bid security, performance bond and similar; Q2), `site_visit`, `other` |
 | `description` | 3–500 |
 | `mandatory` | BOOLEAN |
 | `status` | CHECK `pending`, `in_progress`, `ready`, `not_applicable`, `waived` |
@@ -307,8 +310,9 @@ category)`.
 ### 6.7 `company_documents` (library, T10)
 
 `id`, `business` NULL (NULL = group-wide), `doc_type` CHECK `incorporation`, `tin`, `tax_clearance`,
-`trading_licence`, `nssf`, `vat_registration`, `ppda_registration` (for later government use), `company_profile`,
-`portfolio`, `bank_reference`, `insurance`, `other`; `title`; `issued_on`; `expires_on` NULL; `storage_path`;
+`trading_licence`, `nssf`, `vat_registration`, `company_profile`, `portfolio` (portfolio and previous work),
+`bank_reference`, `insurance`, `other` (other supporting documents); `title`; `issued_on` NULL; `expires_on` NULL
+(both optional, Q4; when both are set, `expires_on > issued_on`); `storage_path`;
 `original_name`; `mime_type`; `size_bytes`; `sha256`; `version_of`; `version_no`; `superseded_at`; `uploaded_by`;
 `uploaded_at`; `archived_at`; `archive_reason`.
 
@@ -450,6 +454,8 @@ the routes redirect, and no signed URLs are issued (T15).
 
 The person who approves a submission should not be its owner (T16). With few administrators this may block work, so
 the recommendation is: allowed, but recorded, and shown as "self-approved" on the tender and in history.
+The same applies to the bid/no-bid decision: an administrator who owns the tender may decide it, and it is recorded and
+shown as "self-decided". A second administrator is never required (Q3).
 
 ---
 
@@ -542,7 +548,7 @@ any terminal → (admin reopen, reason ≥ 10) → the last open status before i
 - `risk` (rated as low / medium / high and shown as strong / partial / weak, so "strong" always means favourable)
 
 Each criterion has a note. A government opportunity later needs no redesign: eligibility details go in the note and
-in requirements such as `ppda_registration` or `bid_security`.
+in requirements such as `statutory_document` or `security_or_bond`.
 
 ### 10.2 Band (rule-based, no numeric score, like Phase 2)
 
@@ -822,14 +828,14 @@ Every decision below was approved with the **Recommendation** column. The altern
 | T21 | Organisation relationship on award | Manual prompt only (Phase 3 pattern), never automatic | No prompt |
 | T22 | Where this plan is committed | As the first commit of the new Phase 5 branch (left uncommitted until then) | Commit now on the Phase 4 branch (the latest Phase 4 commit would then change) |
 
-### Open questions (not blocking; the defaults in this plan apply unless answered)
+### Owner's answers to the open questions (16 Dec 2026): implementation defaults
 
-1. Are there real procurement sources you already monitor (portals, newspapers, client email lists)? This would set
-   the `source` vocabulary and whether a feed is ever worth evaluating.
-2. Are bid securities or performance bonds expected in private-sector work? If so, they stay as requirement items; a
-   dedicated financial field would only be needed for government work later.
-3. How many people will be administrators? This affects T8 and T16.
-4. Which company documents exist today, and which expire (for example tax clearance)? This would set the library's
-   `doc_type` list.
-5. Should a tender be able to cover a business that is not in its issuer's `organization_businesses`? The
-   recommendation is yes, with no automatic relationship change (T21).
+| # | Question | Answer | Effect on the design |
+|---|---|---|---|
+| Q1 | Procurement sources | No formal list yet. Manual capture from company and institutional websites, procurement portals and tender notices, direct email invitations and RFQs, referrals and business networks, newspapers and publications, LinkedIn and other social media, existing clients and partners. No scraping, email integration or feeds | The `source` list in §6.1 covers these (`issuer_website`, `procurement_portal`, `email_invitation`, `direct_invitation`, `referral`, `newspaper`, `social_media`, `existing_client`, `partner`, `other`). Labels will read, for example, "Referral or business network" and "LinkedIn or other social media". §4.1.3 exclusions stand |
+| Q2 | Bid securities and performance bonds | Not routine in private-sector work. Keep them as configurable checklist items; no dedicated financial fields | Requirement category `security_or_bond` (§6.5); no new columns |
+| Q3 | Number of administrators | Possibly only one. Self-approval allowed, recorded and shown; a second administrator never required; audit history kept | T16 as approved; the bid/no-bid decision may also be self-decided, recorded and shown (§8.4) |
+| Q4 | Company documents | No inventory yet. Support incorporation or registration, TIN, tax clearance, trading licence, NSSF, VAT registration, company profile, portfolio and previous work, bank reference, insurance and other supporting documents. Issue and expiry dates optional. Flag approaching and passed expiry. Group-wide and per-business documents | `company_documents.doc_type` list in §6.7 (without `ppda_registration`, which can be added if government work grows); both dates optional; expiry states in §11.4; `business` NULL means group-wide. The library starts empty |
+| Q5 | Businesses without a relationship with the issuer | Allowed for all four businesses. Never create or change `organization_businesses` automatically. On a win, prompt an administrator to set it up manually | §6.2 and T21 |
+
+No technical or security issue was found in these answers.

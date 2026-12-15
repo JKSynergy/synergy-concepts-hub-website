@@ -145,7 +145,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
 
       {unverified ? (
         <div className="ux-notice" role="status" style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-          <span><b>Unverified information.</b> Some details came from {labelOf(INFO_ORIGINS, lead.info_origin).toLowerCase()}. Check them before qualifying.</span>
+          <span><b>Unverified information.</b> Some details came from {lead.info_origin === "ai_suggested" ? "an AI suggestion" : "an external source"}. Check them before qualifying.</span>
           {canEdit ? <VerifyButton leadId={id} /> : null}
         </div>
       ) : null}
@@ -287,7 +287,7 @@ function historyLabel(h: { event: string; from_status: string | null; to_status:
   const st = (s: string | null) => labelOf(LEAD_STATUSES, s);
   switch (h.event) {
     case "created": return "Lead recorded";
-    case "status_changed": return `${st(h.from_status)} → ${st(h.to_status)}${h.reason ? ` (${reasonLabel(h.reason).toLowerCase()})` : ""}`;
+    case "status_changed": return `${st(h.from_status)} → ${st(h.to_status)}${h.reason ? ` (${reasonLabel(h.reason)})` : ""}`;
     case "fit_overridden": return `Fit set to ${FIT_BAND_LABELS[h.fit_override as FitBand] ?? h.fit_override} by a person (rules gave ${FIT_BAND_LABELS[h.fit_band as FitBand] ?? h.fit_band})`;
     case "fit_override_removed": return `Fit override removed; rules give ${FIT_BAND_LABELS[h.fit_band as FitBand] ?? h.fit_band}`;
     case "verified": return "Externally sourced information checked";

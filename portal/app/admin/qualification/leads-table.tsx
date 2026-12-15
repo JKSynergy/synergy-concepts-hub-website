@@ -137,7 +137,7 @@ export default function LeadsTable({
         <EmptyState title="No matches">Nothing matches these filters.</EmptyState>
       ) : (
         <div className="ux-tablewrap">
-          <table className="ux-table ux-table--stack">
+          <table className="ux-table ux-table--stack ux-leadtable">
             <thead>
               <tr>
                 <th>Lead</th>

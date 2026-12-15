@@ -1077,10 +1077,10 @@ html[data-theme="dark"] .ux-dialog--full { box-shadow: none; }
 .ux-row.ux-row--pick { grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; cursor: pointer; }
 
 /* Lead qualification (Client Acquisition, Phase 2) */
-.ux-statustabs { display: flex; gap: 22px; border-bottom: 1px solid var(--ux-line); margin-bottom: 18px; overflow-x: auto; }
+.ux-statustabs { display: flex; gap: 22px; box-shadow: inset 0 -1px 0 var(--ux-line); margin-bottom: 18px; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
 .ux-statustabs button {
   padding: 10px 0 9px; font: inherit; font-size: 13.5px; color: var(--ux-muted); white-space: nowrap; background: none;
-  border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; cursor: pointer;
+  border: 0; border-bottom: 2px solid transparent; cursor: pointer;
 }
 .ux-statustabs button:hover { color: var(--ux-ink); }
 .ux-statustabs button[aria-pressed="true"] { color: var(--ux-ink); font-weight: 500; border-bottom-color: var(--ux-orange); }
@@ -1103,3 +1103,9 @@ html[data-theme="dark"] .ux-dialog--full { box-shadow: none; }
 /* Lead labels are written in sentence case; keep them as written. */
 .ux .ux-leads .ux-status { text-transform: none; }
 .ux .ux-marks { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
+/* Lead list: give the lead title room so it does not wrap word by word. */
+@media (min-width: 900px) {
+  .ux .ux-leadtable th:first-child { min-width: 190px; }
+  .ux .ux-leadtable th:nth-child(5) { min-width: 180px; }
+  .ux .ux-leadtable td:nth-child(6) { max-width: 140px; overflow-wrap: anywhere; }
+}

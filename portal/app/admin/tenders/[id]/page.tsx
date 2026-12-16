@@ -165,7 +165,7 @@ export default async function TenderPage({ params }: { params: Promise<{ id: str
           <Row label="Issuer" value={org ? <><Link href={`/admin/organisations/${org.id}`}>{org.name}</Link>{org.district ? ` · ${org.district}` : ""}</> : null} />
           <Row label="Contact" value={contact ? <><Link href={`/admin/contacts/${contact.id}`}>{contact.full_name}</Link>{contact.job_title ? `, ${contact.job_title}` : ""}
             <span className="ux-cell-sub">{[contact.email, contact.phone].filter(Boolean).join(" · ")}</span></> : null} />
-          <Row label="Source" value={<>{sourceLabel(t.source)}{t.source_detail ? ` · ${t.source_detail}` : ""}{t.source_url ? <> · <a href={t.source_url} target="_blank" rel="noopener noreferrer nofollow">Notice link</a></> : null}</>} />
+          <Row label="Source" value={<>{sourceLabel(t.source)}{t.source_detail ? ` · ${t.source_detail}` : ""}{t.source_url ? <> · <a href={t.source_url} rel="noopener noreferrer nofollow">Notice link</a></> : null}</>} />
           <Row label="Location" value={[t.location, t.district].filter(Boolean).join(", ") || null} />
           <Row label="Related lead" value={t.origin_lead_id ? <Link href={`/admin/qualification/${t.origin_lead_id}`}>{(leads ?? []).find((l) => l.id === t.origin_lead_id)?.reference ?? "Lead"}</Link> : null} />
           <Row label="Related opportunity" value={t.related_opportunity_id ? <Link href={`/admin/pipeline/${t.related_opportunity_id}`}>{(opps ?? []).find((o) => o.id === t.related_opportunity_id)?.reference ?? "Opportunity"}</Link> : null} />
@@ -262,7 +262,7 @@ export default async function TenderPage({ params }: { params: Promise<{ id: str
                   </span>
                   <span className="ux-row-end" style={{ display: "inline-flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
                     {d.is_submitted_copy ? <StatusMark tone="info">{submittedLocked ? "Submitted copy · frozen" : "Submitted copy"}</StatusMark> : null}
-                    {d.external_url ? <a href={d.external_url} target="_blank" rel="noopener noreferrer nofollow">Open link</a> : <DownloadButton kind="tender" id={d.id} />}
+                    {d.external_url ? <a href={d.external_url} rel="noopener noreferrer nofollow">Open link</a> : <DownloadButton kind="tender" id={d.id} />}
                     {canEdit && !submittedLocked && !d.external_url ? <SubmittedCopyToggle id={d.id} value={d.is_submitted_copy} /> : null}
                     {canEdit && d.storage_path && !superseded ? (
                       <UploadDocumentButton tenderId={id} requirements={reqOptions} submittedLocked={submittedLocked} trigger="New version"

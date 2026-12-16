@@ -135,7 +135,7 @@ export function AddTenderButton({ organisations, people, currentUserId, preset }
           <b>Possible duplicates from this issuer:</b>
           <ul style={{ margin: "6px 0 0 18px" }}>
             {dups.map((d) => (
-              <li key={d.id}><Link href={`/admin/tenders/${d.id}`} target="_blank">{d.reference} · {d.title}</Link>{" "}
+              <li key={d.id}><Link href={`/admin/tenders/${d.id}`}>{d.reference} · {d.title}</Link>{" "}
                 <span className="ux-muted">({statusLabel(d.status)}; {d.reasons.map((x) => x.replaceAll("_", " ")).join(", ")})</span></li>
             ))}
           </ul>

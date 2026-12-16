@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { isInternal, canAccessFinance } from "@/lib/security/roles";
+import { isInternal, canAccessFinance, canUseBusinessDevelopment } from "@/lib/security/roles";
+import DeliveryOrigin from "../../proposals/delivery-origin";
 import { isUuid } from "@/lib/security/access";
 import { loadAgreements, chargePeriods } from "@/lib/billing/agreement-data";
 import { todayEAT } from "@/lib/billing/periods";
@@ -94,6 +95,7 @@ export default async function AgreementPage({
       <Link href="/admin/agreements" className="ux-back">
         ← Agreements
       </Link>
+      <DeliveryOrigin supabase={supabase} table="service_agreements" id={id} canOpenPages={canUseBusinessDevelopment(profile.role)} />
       <AgreementDetail
         agreement={agreement}
         charges={charges}

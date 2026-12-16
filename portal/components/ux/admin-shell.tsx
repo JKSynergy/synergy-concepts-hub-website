@@ -64,9 +64,10 @@ const SECTIONS: ShellSection[] = [
  * Links are filtered by role for clarity only; pages, middleware and RLS enforce access.
  */
 /** Screen-reader wording for each sidebar count. */
-const BADGE_LABEL: Record<"followups" | "tenders", string> = {
+const BADGE_LABEL: Record<"followups" | "tenders" | "proposals", string> = {
   followups: "due today or overdue",
   tenders: "need your attention",
+  proposals: "need your attention",
 };
 
 export function AdminShell({
@@ -80,7 +81,7 @@ export function AdminShell({
   userLabel: string;
   userRole: string;
   /** Badge counts by NavItem.badge key, computed by the layout on each load. */
-  counts?: Partial<Record<"followups" | "tenders", number>>;
+  counts?: Partial<Record<"followups" | "tenders" | "proposals", number>>;
   children: ReactNode;
 }) {
   const pathname = usePathname() ?? "";

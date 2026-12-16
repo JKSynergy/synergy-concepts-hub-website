@@ -19,6 +19,7 @@ import OpportunitiesSection from "../../pipeline/opportunities-section";
 import { loadOpportunities } from "../../pipeline/data";
 import ActivitySection from "../../activities/activity-section";
 import RelatedTenders from "../../tenders/related-tenders";
+import RelatedProposals from "../../proposals/related-proposals";
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
@@ -210,6 +211,8 @@ export default async function OrganisationPage({ params }: { params: Promise<{ i
 
       <RelatedTenders supabase={supabase} column="organization_id" ids={[id, ...(mergedFrom ?? []).map((m) => m.id)]}
         empty="No tenders from this organisation. Add one under Tenders and RFQs." />
+
+      <RelatedProposals supabase={supabase} by={{ organisation: id }} />
 
       <ActivitySection
         supabase={supabase} people={people} userId={user.id} kind="organization" id={id} organisationId={id}

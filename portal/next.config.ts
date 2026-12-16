@@ -101,6 +101,12 @@ const nextConfig: NextConfig & { outputFileTracingIncludes?: Record<string, stri
       "./public/images/SCH E-Stamp small paid.png",
       "./public/images/SCH E-Stamp small partially paid.png",
     ],
+    "/api/proposals/[id]/pdf": [
+      "./node_modules/pdfkit/js/standard-fonts/**/*",
+      "./public/fonts/pdf/**/*",
+      "./public/images/sch-logo-mark-pdf.png",
+      "./public/images/SCH E-Signature small.png",
+    ],
     "/api/agreements/[id]/preview": [
       "./node_modules/pdfkit/js/standard-fonts/**/*",
       "./public/fonts/pdf/**/*",

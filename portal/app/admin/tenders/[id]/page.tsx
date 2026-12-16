@@ -15,6 +15,7 @@ import { closesState, deadlineState, expiryState, formatDay, formatMoment, sugge
 import { assessmentGaps, readiness } from "@/lib/tenders/assessment";
 import { formatMoney } from "@/lib/tenders/values";
 import ActivitySection from "../../activities/activity-section";
+import RelatedProposals from "../../proposals/related-proposals";
 import { NextFollowUpLine } from "../../activities/timeline";
 import { RelationshipPrompt } from "../../pipeline/opportunity-editors";
 import {
@@ -80,6 +81,11 @@ export default async function TenderPage({ params }: { params: Promise<{ id: str
     ? await supabase.from("organization_businesses").select("relationship_status, account_owner_id, notes").eq("organization_id", t.organization_id).eq("business_code", lead).maybeSingle()
     : { data: null };
   const values: TenderValues = t as TenderValues;
+  const { data: approvedProps } = await supabase.from("proposals").select("id, reference, currency, current_version, status")
+    .eq("tender_id", id).in("status", ["approved", "sent"]).is("archived_at", null).limit(1);
+  const ap = (approvedProps ?? [])[0];
+  const { data: apv } = ap ? await supabase.from("proposal_versions").select("total").eq("proposal_id", ap.id).eq("version", ap.current_version).maybeSingle() : { data: null };
+  const approvedTotal = ap && apv?.total !== null && apv?.total !== undefined ? { reference: ap.reference as string, total: Number(apv.total), currency: ap.currency as string } : null;
   const locked = ["approved", "submitted", "evaluation"].includes(t.status);
   const submittedLocked = Boolean(t.submitted_at);
 
@@ -324,6 +330,17 @@ export default async function TenderPage({ params }: { params: Promise<{ id: str
           </dl>
         </Section>
       ) : null}
+
+      {/* Phase 6 (plan §9.4): an approved proposal's total may be used as the bid value, by hand,
+          through the details editor above; the bid value is never written from a proposal. */}
+      {canEdit && t.status === "preparing" && approvedTotal ? (
+        <div className="ux-notice">
+          {approvedTotal.reference} is approved at {formatMoney(approvedTotal.total, approvedTotal.currency)}.
+          {" "}To use it as the bid value, enter it under Values with Edit.
+        </div>
+      ) : null}
+      <RelatedProposals supabase={supabase} by={{ tender: id }} canAdd={canEdit && ["preparing", "internal_review", "approved"].includes(t.status)}
+        defaultCurrency={t.bid_currency ?? t.estimated_currency} empty="No proposals yet. Prepare the priced offer here when bidding." />
 
       <ActivitySection
         supabase={supabase} people={people} userId={user.id} kind="tender" id={id} organisationId={t.organization_id}

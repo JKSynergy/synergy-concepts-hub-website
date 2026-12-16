@@ -47,11 +47,17 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     const { data } = await supabase.rpc("tender_attention_count", {});
     tenders = typeof data === "number" ? data : 0;
   }
+  // Proposals badge (Phase 6): proposal_attention_count() also checks the role itself.
+  let proposals = 0;
+  if (canUseBusinessDevelopment(role)) {
+    const { data } = await supabase.rpc("proposal_attention_count", {});
+    proposals = typeof data === "number" ? data : 0;
+  }
 
   return (
     <>
       <NavProgress />
-      <AdminShell role={role} userLabel={userLabel} userRole={ROLE_LABEL[role ?? "staff"]} counts={{ followups, tenders }}>
+      <AdminShell role={role} userLabel={userLabel} userRole={ROLE_LABEL[role ?? "staff"]} counts={{ followups, tenders, proposals }}>
         {children}
       </AdminShell>
     </>

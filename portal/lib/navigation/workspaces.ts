@@ -24,7 +24,7 @@ export type NavItem = {
   external?: boolean;
   roles: readonly Role[];
   /** A count shown beside the link, supplied by the layout (e.g. the user's due follow-ups). */
-  badge?: "followups" | "tenders";
+  badge?: "followups" | "tenders" | "proposals";
 };
 
 export type NavGroup = {
@@ -119,6 +119,9 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/admin/activities", label: "Follow-ups", match: ["/admin/activities"], roles: OPERATIONAL, badge: "followups" },
       // Phase 5. The count is tender_attention_count(): open tenders needing the signed-in person.
       { href: "/admin/tenders", label: "Tenders and RFQs", match: ["/admin/tenders"], roles: OPERATIONAL, badge: "tenders" },
+      // Phase 6. The count is proposal_attention_count(): awaiting approval (admin) plus the
+      // signed-in person's sent proposals whose price expires within 7 days. Finance has no link (R18).
+      { href: "/admin/proposals", label: "Proposals and quotations", match: ["/admin/proposals"], roles: OPERATIONAL, badge: "proposals" },
     ],
   },
   {

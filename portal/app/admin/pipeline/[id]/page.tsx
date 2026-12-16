@@ -13,6 +13,8 @@ import { formatMoney } from "@/lib/pipeline/value";
 import { loadTransitions } from "../data";
 import ActivitySection from "../../activities/activity-section";
 import RelatedTenders from "../../tenders/related-tenders";
+import RelatedProposals from "../../proposals/related-proposals";
+import { BookingLinker, OpportunityOffer } from "../../proposals/opportunity-offers";
 import { NextFollowUpLine } from "../../activities/timeline";
 import { loadSummaries } from "@/lib/activities/load";
 import {
@@ -70,6 +72,32 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
     <SectionEditor section={section} opp={values} contacts={pickerContacts} />;
   const amount = o.value_status === "confirmed" ? o.confirmed_value : o.estimated_value;
 
+  // Phase 6: proposals, the records delivered from this opportunity, and its bookings.
+  const [{ data: props }, { data: projects }, { data: agreements }, { data: orgClients }] = await Promise.all([
+    supabase.from("proposals").select("id, reference, status, current_version, declined_reason, updated_at").eq("opportunity_id", id).is("archived_at", null).order("updated_at", { ascending: false }),
+    supabase.from("projects").select("id, title, status, proposal_id").eq("opportunity_id", id),
+    supabase.from("service_agreements").select("id, name, status").eq("opportunity_id", id),
+    supabase.from("profiles").select("id, full_name, company_name, email").eq("organization_id", o.organization_id).eq("role", "client"),
+  ]);
+  const clientIds = (orgClients ?? []).map((c) => c.id as string);
+  const { data: bookingRows } = clientIds.length
+    ? await supabase.from("bookings").select("id, title, status, scheduled_at, client_id, opportunity_id").in("client_id", clientIds).order("created_at", { ascending: false }).limit(200)
+    : { data: [] as { id: string; title: string; status: string; scheduled_at: string | null; client_id: string; opportunity_id: string | null }[] };
+  const linkedBookings = (bookingRows ?? []).filter((b) => b.opportunity_id === id || !b.opportunity_id);
+  const latestSent = (props ?? []).find((x) => x.status === "sent");
+  const accepted = (props ?? []).find((x) => x.status === "accepted");
+  const declined = (props ?? []).find((x) => x.status === "declined");
+  let offer: Parameters<typeof OpportunityOffer>[0]["offer"] | null = null;
+  if (isOpen && accepted) {
+    const { data: av } = await supabase.from("proposal_versions").select("total").eq("proposal_id", accepted.id).eq("version", accepted.current_version).maybeSingle();
+    const { data: ap } = await supabase.from("proposals").select("currency").eq("id", accepted.id).maybeSingle();
+    if (av?.total !== null && av?.total !== undefined && ap) offer = { kind: "won", reference: accepted.reference, total: Number(av.total), currency: ap.currency };
+  } else if (isOpen && latestSent && stagePosition(o.stage) < stagePosition("proposal_submitted")) {
+    offer = { kind: "submitted", reference: latestSent.reference };
+  } else if (isOpen && declined && !latestSent && !(props ?? []).some((x) => ["draft", "in_review", "approved"].includes(x.status))) {
+    offer = { kind: "lost", reference: declined.reference, declineReason: declined.declined_reason };
+  }
+
   return (
     <div className="ux-page ux-leads">
       <Link href="/admin/pipeline" className="ux-back">← Sales pipeline</Link>
@@ -101,10 +129,11 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
       ) : null}
       {o.outcome === "won" ? (
         <div className="ux-notice">
-          Won on {formatDay(o.actual_close_on)}. This opportunity is eligible for a proposal, project or agreement in a later phase;
-          nothing was created automatically, and no invoice or revenue was recorded.
+          Won on {formatDay(o.actual_close_on)}. Nothing was created automatically, and no invoice or revenue was recorded.
+          {" "}An administrator creates draft delivery records from an accepted proposal.
         </div>
       ) : null}
+      {offer ? <OpportunityOffer opportunityId={id} offer={offer} /> : null}
       {!isOpen && !isAdmin ? (
         <div className="ux-notice">This opportunity is closed. Only an administrator can reopen it.</div>
       ) : null}
@@ -236,6 +265,31 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
       </Section>
 
       <RelatedTenders supabase={supabase} column="related_opportunity_id" ids={[id]} title="Related tenders" />
+
+      <RelatedProposals supabase={supabase} by={{ opportunity: id }} canAdd={isOpen && !org?.archived_at} defaultCurrency={o.currency}
+        empty="No proposals yet. Add a quotation or proposal when the price is ready." />
+
+      <Section title="Delivery">
+        <dl className="ux-dl">
+          <div><dt>Projects</dt><dd>{(projects ?? []).length ? (projects ?? []).map((x) => (
+            <span key={x.id} style={{ display: "block" }}><Link href={`/admin/projects/${x.id}`}>{x.title}</Link> · {x.status}</span>
+          )) : <span className="ux-muted">None yet</span>}</dd></div>
+          {isAdmin ? <div><dt>Agreements</dt><dd>{(agreements ?? []).length ? (agreements ?? []).map((x) => (
+            <span key={x.id} style={{ display: "block" }}><Link href={`/admin/agreements/${x.id}`}>{x.name}</Link> · {x.status}</span>
+          )) : <span className="ux-muted">None yet</span>}</dd></div> : null}
+          <div><dt>Bookings</dt><dd>
+            {linkedBookings.length ? (
+              <BookingLinker opportunityId={id} bookings={linkedBookings.map((b) => ({
+                id: b.id, linked: b.opportunity_id === id,
+                label: `${b.title} · ${b.status}${b.scheduled_at ? ` · ${formatDay(String(b.scheduled_at).slice(0, 10))}` : ""}`,
+              }))} />
+            ) : <span className="ux-muted">No bookings from this organisation&apos;s client accounts</span>}
+          </dd></div>
+        </dl>
+        <p className="ux-muted" style={{ fontSize: 12, marginTop: 8 }}>
+          Projects and agreements link here only through a proposal&apos;s handover. Linking a booking changes nothing else on it.
+        </p>
+      </Section>
 
       <ActivitySection
         supabase={supabase} people={people} userId={user.id} kind="opportunity" id={id} organisationId={o.organization_id}

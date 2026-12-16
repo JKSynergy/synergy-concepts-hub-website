@@ -304,6 +304,7 @@ test("Service worker: never intercepts or caches authenticated HTML, API routes,
   for (const path of [
     "/api/invoices/123/pdf",
     "/api/receipts/456/pdf",
+    "/api/proposals/789/pdf?version=2",
     "/api/admin/clients",
     "/auth/callback?code=xyz",
     "/admin/finances",

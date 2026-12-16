@@ -9,7 +9,8 @@ import DeliveriesSection from "@/components/deliveries-section";
 import { loadProjectDeliveries } from "@/lib/delivery/load";
 import StaffAssignments from "./staff-assignments";
 import type { Milestone, Project, ProjectUpdate, Deliverable } from "@/lib/types";
-import { canPublishDeliverables, isFinance, isInternal, isAdmin as isAdminRole, isOperationalStaff } from "@/lib/security/roles";
+import { canPublishDeliverables, canUseBusinessDevelopment, isFinance, isInternal, isAdmin as isAdminRole, isOperationalStaff } from "@/lib/security/roles";
+import DeliveryOrigin from "../../proposals/delivery-origin";
 
 export default async function AdminProjectDetailPage({
   params,
@@ -121,6 +122,8 @@ export default async function AdminProjectDetailPage({
       </Link>
 
       <EditProject project={project as Project} clientLabel={clientLabel} clientHref={`/admin/clients/${project.client_id}`} readOnly={readOnly} />
+
+      <DeliveryOrigin supabase={supabase} table="projects" id={id} canOpenPages={canUseBusinessDevelopment(profile.role)} />
 
       {isAdmin && (
         <StaffAssignments

@@ -68,16 +68,18 @@ test("clients and unknown roles get no admin navigation", () => {
   assert.deepEqual(navFor(null), []);
 });
 
-test("Business development: Lead qualification, Sales pipeline, Follow-ups and Tenders; admin and staff only", () => {
+test("Business development: Lead qualification, Sales pipeline, Follow-ups, Tenders and Proposals; admin and staff only", () => {
   const g = navFor("staff").find((x) => x.label === "Business development")!;
-  assert.deepEqual(g.items.map((i) => i.href), ["/admin/qualification", "/admin/pipeline", "/admin/activities", "/admin/tenders"]);
-  assert.deepEqual(g.items.map((i) => i.label), ["Lead qualification", "Sales pipeline", "Follow-ups", "Tenders and RFQs"]);
+  assert.deepEqual(g.items.map((i) => i.href), ["/admin/qualification", "/admin/pipeline", "/admin/activities", "/admin/tenders", "/admin/proposals"]);
+  assert.deepEqual(g.items.map((i) => i.label), ["Lead qualification", "Sales pipeline", "Follow-ups", "Tenders and RFQs", "Proposals and quotations"]);
   assert.equal(g.items[2].badge, "followups", "the Follow-ups link carries the due count (A15)");
   assert.equal(g.items[3].badge, "tenders", "the Tenders link carries the attention count (Phase 5)");
+  assert.equal(g.items[4].badge, "proposals", "the Proposals link carries the attention count (Phase 6)");
+  assert.ok(!navFor("finance").some((x) => x.items.some((i) => i.href === "/admin/proposals")), "finance gets no proposals link (R18)");
   assert.equal(g.note, undefined, "the 'later phase' note is gone now that tenders exist");
   assert.ok(!navFor("finance").some((x) => x.items.some((i) => i.href === "/admin/tenders")), "finance gets no tenders link");
   // Phase 4 and 5: follow-ups, the contact page and tenders are for admin and staff only.
-  for (const path of ["/admin/activities", "/admin/activities/abc", "/admin/contacts/abc", "/admin/tenders", "/admin/tenders/abc", "/admin/tenders/library"]) {
+  for (const path of ["/admin/activities", "/admin/activities/abc", "/admin/contacts/abc", "/admin/tenders", "/admin/tenders/abc", "/admin/tenders/library", "/admin/proposals", "/admin/proposals/abc"]) {
     assert.equal(adminRouteRedirect("staff", path), null, path);
     assert.equal(adminRouteRedirect("admin", path), null, path);
     assert.equal(adminRouteRedirect("finance", path), "/admin/invoices", path);

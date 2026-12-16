@@ -28,3 +28,15 @@ test("pdf route output trace includes pdfkit standard fonts", () => {
   assert.ok(contents.includes("HelveticaBold.cjs"),
     "Expected HelveticaBold standard font to be traced for the invoice PDF route");
 });
+
+// Phase 6: the proposal PDF route needs the same standard fonts, the brand fonts and the logo.
+test("proposal pdf route output trace includes pdfkit standard fonts, brand fonts and the logo", () => {
+  const p = join(here, "..", ".next", "server", "app", "api", "proposals", "[id]", "pdf", "route.js.nft.json");
+  if (!existsSync(p)) {
+    return test.skip("No build output to inspect; run next build first.");
+  }
+  const contents = readFileSync(p, "utf8");
+  for (const f of ["Helvetica.cjs", "HelveticaBold.cjs", "public/fonts/pdf/", "sch-logo-mark-pdf.png"]) {
+    assert.ok(contents.includes(f), `Expected ${f} to be traced for the proposal PDF route`);
+  }
+});

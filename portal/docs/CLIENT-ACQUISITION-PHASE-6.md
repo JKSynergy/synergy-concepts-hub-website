@@ -138,6 +138,7 @@ Recovery point: `phase2c-reports/dev-snapshot-2026-12-16T07-03-29-364Z` (86 tabl
 | 069 | **15/15**: five nullable uuid links with RESTRICT references; no existing row linked; guards present |
 | 070 | **48/48**: bucket private, 10 MB, PDF only, no storage policies, empty; then the rolled-back probes |
 | verify-only after | **64/64** (probes run again, rolled back) |
+| verify-only after the walkthrough | 62/64 at first, then **64/64** after the runner change below |
 
 The probes ran as the DEV test accounts in transactions that were rolled back:
 - finance and client are refused every write (42501);
@@ -166,7 +167,7 @@ signs in): **94/94**, run before and again after the walkthrough.
 | `tests/proposals-totals.test.mjs` | 2: the move matrix against `proposal_move_allowed`; preview totals against `proposal_compute_totals` (2 fixed, 20 seeded random) |
 | `tests/proposals-actions.test.mjs` | 6: server actions with storage stubs (role gate, flow, expired note, handover, signed copy, count and booking) |
 | `tests/proposals-pages.test.mjs` | 5: every column the pages and actions query exists; server components never call client-module functions; the PDF document (frozen and draft); the PDF route's tracing and headers |
-| `tests/proposal-runner.test.mjs` | 4: runner guards, fingerprints, the permitted table change, a full PGlite rehearsal of its object checks and probes |
+| `tests/proposal-runner.test.mjs` | 4: runner guards, fingerprints, the permitted table change, a full PGlite rehearsal of its object checks and probes, and both modes of the apply-time checks |
 | `tests/pdfkit-fonts-nft.test.mjs` | extended: the proposal PDF route traces the standard fonts, brand fonts and logo |
 | `tests/workspace-nav.test.ts`, `tests/pwa-portal.test.mjs` | updated: the new link and badge, finance has none; the PDF route is never cached by the service worker |
 | Earlier phases' rollback tests | prefixed with the 070→067 down files |
@@ -250,6 +251,10 @@ existing display, not part of Phase 6.
    with a second test for the proposal route.
 5. **`proposal_attention_count` answers 0** to non-staff instead of refusing (see *Who can do what*).
 6. **R22's booking-quotation view was added after the walkthrough** (see above).
+7. **Two runner checks are apply-time only.** "No proposal rows created by the migration" (067) and "no existing
+   record linked by the migration" (069) are strict while a migration is applied. Verify-only reports those counts
+   for information, because after the walkthrough they count real records. Before this change, verify-only on DEV
+   failed 62/64 on exactly these (2 proposals plus 14 history rows; the handover project and the linked booking).
 
 ## Known limitations and notes
 
@@ -267,9 +272,9 @@ existing display, not part of Phase 6.
   was hidden, so the client's view of the new project was not seen. The cause was not investigated; it is not
   specific to Phase 6.
 - The documented `merge_organizations` limitation from Phase 4 is unchanged (not in scope).
-- **Not committed, left in the working tree:** the original session's edits to `opportunity-offers.tsx` (the Link
-  button no longer wraps), to the runner's check label, and the new `scripts/phase6-rls-accounts.mjs`. The original
-  session asked that they stay as they are. The local preview's `.claude/launch.json` is also uncommitted.
+- The original session's edits were reviewed and committed in `2b94acf`: the Link button no longer wraps, the
+  runner's check label is corrected, and `scripts/phase6-rls-accounts.mjs` is new. The local preview's
+  `.claude/launch.json` is local tooling and stays uncommitted.
 
 ## Deferred (not built, as approved)
 
@@ -293,3 +298,6 @@ existing display, not part of Phase 6.
 | `c91eb8c` | pages, PDF route, pipeline wiring and the guarded DEV runner |
 | `018fddf` | the owner's answers to Q1–Q7 |
 | `c24e5c5` | walkthrough fixes (version heading, R22 booking quotations) and this record |
+| `4f93594` | this record, commit reference |
+| `2b94acf` | Link button layout, runner check label, `scripts/phase6-rls-accounts.mjs` |
+| (the commit after `2b94acf`) | runner: the two apply-time checks are information in verify-only mode; this record updated |

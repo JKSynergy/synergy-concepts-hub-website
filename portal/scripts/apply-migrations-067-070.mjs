@@ -251,7 +251,7 @@ export async function runMigrations067to070({ env = process.env, mode = "one", s
     const nowState = [];
     for (const m of MIGRATIONS) nowState.push((await one(m.marker)).ok === true);
     if (verifyOnly || toApply.length === 0) {
-      for (const [i, m] of MIGRATIONS.entries()) if (nowState[i]) for (const o of await verifyObjects(client, m.n)) check(`${m.n}: ${o.name}`, o.passed, o.detail);
+      for (const [i, m] of MIGRATIONS.entries()) if (nowState[i]) for (const o of await verifyObjects(client, m.n, { atApply: false })) check(`${m.n}: ${o.name}`, o.passed, o.detail);
     }
 
     if (nowState[3]) await probes(client, check);
@@ -274,7 +274,10 @@ export async function runMigrations067to070({ env = process.env, mode = "one", s
   }
 }
 
-async function verifyObjects(client, n) {
+// atApply: true while a migration is being applied (and in the PGlite rehearsal). Two checks only make sense
+// then: that the migration itself created no proposal rows (067) and linked no existing record (069). Once
+// applied, people use the feature, so verify-only reports those counts for information instead of failing.
+async function verifyObjects(client, n, { atApply = true } = {}) {
   const out = [];
   const add = (name, passed, detail = "") => out.push({ name, passed: !!passed, detail });
   const one = async (sql, p) => (await client.query(sql, p)).rows[0];
@@ -332,7 +335,8 @@ async function verifyObjects(client, n) {
       FROM pg_proc p WHERE p.oid = 'public.proposal_version_visible_to_finance(uuid)'::regprocedure`);
     add("proposal_version_visible_to_finance: definer, authenticated yes (used by the read policies), anon no", vis?.prosecdef && vis.auth && !vis.anon, JSON.stringify(vis));
     const rows = await one(`SELECT (SELECT count(*)::int FROM public.proposals) + (SELECT count(*)::int FROM public.proposal_history) n`);
-    add("no proposal rows created by the migration", rows.n === 0, `${rows.n} rows`);
+    if (atApply) add("no proposal rows created by the migration", rows.n === 0, `${rows.n} rows`);
+    else add("proposal and history rows since applied (information; checked only when the migration is applied)", true, `${rows.n} rows`);
   }
   if (n === "068") {
     await fnCheck(PUBLIC_FNS_068, INTERNAL_FNS_068, "068");
@@ -351,7 +355,8 @@ async function verifyObjects(client, n) {
     const set = await one(`SELECT (SELECT count(*)::int FROM public.bookings WHERE opportunity_id IS NOT NULL)
       + (SELECT count(*)::int FROM public.projects WHERE opportunity_id IS NOT NULL OR proposal_id IS NOT NULL)
       + (SELECT count(*)::int FROM public.service_agreements WHERE opportunity_id IS NOT NULL OR proposal_id IS NOT NULL) AS n`);
-    add("no existing booking, project or agreement was linked by the migration", set.n === 0, String(set.n));
+    if (atApply) add("no existing booking, project or agreement was linked by the migration", set.n === 0, String(set.n));
+    else add("linked bookings, projects and agreements since applied (information; checked only when the migration is applied)", true, String(set.n));
     await wantTriggers(["bookings", "projects", "service_agreements", "opportunities"], ["bookings_guard_opportunity", "projects_guard_delivery_links",
       "service_agreements_guard_delivery_links", "opportunities_guard_delivery"], "link guards and the reopen guard present");
     await fnCheck(PUBLIC_FNS_069, INTERNAL_FNS_069, "069");

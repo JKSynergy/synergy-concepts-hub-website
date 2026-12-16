@@ -78,4 +78,20 @@ test("067-070 runner: object checks and rolled-back probes pass on a PGlite rehe
   assert.ok(results.length >= 45, `${results.length} checks`);
   const left = await db.query("SELECT (SELECT count(*)::int FROM public.proposals) + (SELECT count(*)::int FROM public.projects WHERE proposal_id IS NOT NULL) AS n");
   assert.equal(left.rows[0].n, 0);
+
+  // Once the feature is in use, verify-only reports existing proposal rows and links for information; the
+  // apply-time checks stay strict. Simulated by inserting rows with triggers and references off, rolled back.
+  await db.exec("BEGIN; SET LOCAL session_replication_role = replica;");
+  await db.query("INSERT INTO public.proposal_history (proposal_id, event) VALUES ($1, 'created')", ["00000000-0000-0000-0000-0000000000aa"]);
+  await db.query("INSERT INTO public.projects (client_id, title, proposal_id) VALUES ($1, 'Linked project (rehearsal)', $2)",
+    [p2.client, "00000000-0000-0000-0000-0000000000aa"]);
+  const linkedProjects = (await db.query("SELECT count(*)::int n FROM public.projects WHERE proposal_id IS NOT NULL")).rows[0].n;
+  const strict = [...await verifyObjects(db, "067"), ...await verifyObjects(db, "069")].filter((o) => !o.passed).map((o) => o.name);
+  const info = [...await verifyObjects(db, "067", { atApply: false }), ...await verifyObjects(db, "069", { atApply: false })];
+  await db.exec("ROLLBACK");
+  assert.ok(strict.includes("no proposal rows created by the migration"), JSON.stringify(strict));
+  assert.equal(linkedProjects, 1, "one linked project inserted");
+  assert.ok(strict.includes("no existing booking, project or agreement was linked by the migration"), JSON.stringify(strict));
+  assert.deepEqual(info.filter((o) => !o.passed), []);
+  assert.ok(info.some((o) => o.name.startsWith("proposal and history rows since applied") && o.detail === "1 rows"));
 });

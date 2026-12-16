@@ -24,7 +24,7 @@ export type NavItem = {
   external?: boolean;
   roles: readonly Role[];
   /** A count shown beside the link, supplied by the layout (e.g. the user's due follow-ups). */
-  badge?: "followups";
+  badge?: "followups" | "tenders";
 };
 
 export type NavGroup = {
@@ -108,8 +108,7 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     // Client Acquisition (shared across all four businesses). Admin and staff only; finance
-    // has no access in this release. Tenders are a later phase, so until their screens
-    // exist the group shows a note, never a placeholder link.
+    // has no access in this release (its allow-list is unchanged).
     id: "business-development",
     label: "Business development",
     kind: "shared",
@@ -118,11 +117,9 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/admin/pipeline", label: "Sales pipeline", match: ["/admin/pipeline"], roles: OPERATIONAL },
       // Phase 4. The count is the signed-in person's overdue plus due-today follow-ups (decision A15).
       { href: "/admin/activities", label: "Follow-ups", match: ["/admin/activities"], roles: OPERATIONAL, badge: "followups" },
+      // Phase 5. The count is tender_attention_count(): open tenders needing the signed-in person.
+      { href: "/admin/tenders", label: "Tenders and RFQs", match: ["/admin/tenders"], roles: OPERATIONAL, badge: "tenders" },
     ],
-    note: {
-      text: "Tenders arrive in a later phase.",
-      roles: OPERATIONAL,
-    },
   },
   {
     id: "customers",

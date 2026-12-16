@@ -74,7 +74,7 @@ export function AdminShell({
   userLabel: string;
   userRole: string;
   /** Badge counts by NavItem.badge key, computed by the layout on each load. */
-  counts?: Partial<Record<"followups", number>>;
+  counts?: Partial<Record<"followups" | "tenders", number>>;
   children: ReactNode;
 }) {
   const pathname = usePathname() ?? "";

@@ -40,11 +40,18 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       .lte("due_on", todayInKampala());
     followups = count ?? 0;
   }
+  // Tenders badge (Phase 5): tender_attention_count() checks the role itself and returns 0
+  // to anyone who is not admin or staff.
+  let tenders = 0;
+  if (canUseBusinessDevelopment(role)) {
+    const { data } = await supabase.rpc("tender_attention_count", {});
+    tenders = typeof data === "number" ? data : 0;
+  }
 
   return (
     <>
       <NavProgress />
-      <AdminShell role={role} userLabel={userLabel} userRole={ROLE_LABEL[role ?? "staff"]} counts={{ followups }}>
+      <AdminShell role={role} userLabel={userLabel} userRole={ROLE_LABEL[role ?? "staff"]} counts={{ followups, tenders }}>
         {children}
       </AdminShell>
     </>

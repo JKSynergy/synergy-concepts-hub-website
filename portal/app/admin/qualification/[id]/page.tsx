@@ -20,6 +20,7 @@ import ConvertDialog from "./convert-dialog";
 import OpportunitiesSection from "../../pipeline/opportunities-section";
 import { loadOpportunities } from "../../pipeline/data";
 import ActivitySection from "../../activities/activity-section";
+import RelatedTenders from "../../tenders/related-tenders";
 import { NextFollowUpLine } from "../../activities/timeline";
 import { loadSummaries } from "@/lib/activities/load";
 
@@ -227,6 +228,8 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
           : "Opportunities are created once the lead is qualified."}
         note="While this lead has opportunities it stays qualified, keeps its organisation, and keeps the businesses that have opportunities."
       />
+
+      <RelatedTenders supabase={supabase} column="origin_lead_id" ids={[id]} title="Related tenders" />
 
       <ActivitySection
         supabase={supabase} people={people} userId={user.id} kind="sales_lead" id={id} organisationId={lead.organization_id}

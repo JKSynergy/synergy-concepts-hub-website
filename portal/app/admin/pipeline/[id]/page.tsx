@@ -12,6 +12,7 @@ import { STAGE_GAPS, VALUE_STATUSES, allowedMoves, reasonLabel, stageLabel, stag
 import { formatMoney } from "@/lib/pipeline/value";
 import { loadTransitions } from "../data";
 import ActivitySection from "../../activities/activity-section";
+import RelatedTenders from "../../tenders/related-tenders";
 import { NextFollowUpLine } from "../../activities/timeline";
 import { loadSummaries } from "@/lib/activities/load";
 import {
@@ -233,6 +234,8 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
       <Section title="Notes" aside={edit("notes")}>
         {o.notes ? <p style={{ whiteSpace: "pre-line", margin: 0 }}>{o.notes}</p> : <p className="ux-muted" style={{ margin: 0 }}>No notes yet.</p>}
       </Section>
+
+      <RelatedTenders supabase={supabase} column="related_opportunity_id" ids={[id]} title="Related tenders" />
 
       <ActivitySection
         supabase={supabase} people={people} userId={user.id} kind="opportunity" id={id} organisationId={o.organization_id}

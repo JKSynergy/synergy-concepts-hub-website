@@ -68,14 +68,16 @@ test("clients and unknown roles get no admin navigation", () => {
   assert.deepEqual(navFor(null), []);
 });
 
-test("Business development: Lead qualification, Sales pipeline, Follow-ups and a note for tenders; admin and staff only", () => {
+test("Business development: Lead qualification, Sales pipeline, Follow-ups and Tenders; admin and staff only", () => {
   const g = navFor("staff").find((x) => x.label === "Business development")!;
-  assert.deepEqual(g.items.map((i) => i.href), ["/admin/qualification", "/admin/pipeline", "/admin/activities"]);
-  assert.deepEqual(g.items.map((i) => i.label), ["Lead qualification", "Sales pipeline", "Follow-ups"]);
+  assert.deepEqual(g.items.map((i) => i.href), ["/admin/qualification", "/admin/pipeline", "/admin/activities", "/admin/tenders"]);
+  assert.deepEqual(g.items.map((i) => i.label), ["Lead qualification", "Sales pipeline", "Follow-ups", "Tenders and RFQs"]);
   assert.equal(g.items[2].badge, "followups", "the Follow-ups link carries the due count (A15)");
-  assert.match(g.note ?? "", /Tenders arrive in a later phase/);
-  // Phase 4: follow-ups and the contact page are for admin and staff only.
-  for (const path of ["/admin/activities", "/admin/activities/abc", "/admin/contacts/abc"]) {
+  assert.equal(g.items[3].badge, "tenders", "the Tenders link carries the attention count (Phase 5)");
+  assert.equal(g.note, undefined, "the 'later phase' note is gone now that tenders exist");
+  assert.ok(!navFor("finance").some((x) => x.items.some((i) => i.href === "/admin/tenders")), "finance gets no tenders link");
+  // Phase 4 and 5: follow-ups, the contact page and tenders are for admin and staff only.
+  for (const path of ["/admin/activities", "/admin/activities/abc", "/admin/contacts/abc", "/admin/tenders", "/admin/tenders/abc", "/admin/tenders/library"]) {
     assert.equal(adminRouteRedirect("staff", path), null, path);
     assert.equal(adminRouteRedirect("admin", path), null, path);
     assert.equal(adminRouteRedirect("finance", path), "/admin/invoices", path);

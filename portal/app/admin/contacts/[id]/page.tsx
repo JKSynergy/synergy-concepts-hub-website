@@ -9,6 +9,7 @@ import { isUuid } from "@/lib/organisations/validate";
 import { CHANNELS, CONSENT_BASES, CONTACT_ROLES, labelOf } from "@/lib/organisations/vocab";
 import ContactForm, { type ContactValues } from "../../organisations/contact-form";
 import ActivitySection from "../../activities/activity-section";
+import RelatedTenders from "../../tenders/related-tenders";
 
 export default async function ContactPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -76,6 +77,8 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
           </ul>
         </Section>
       ) : null}
+
+      <RelatedTenders supabase={supabase} column="contact_id" ids={[id]} title="Tenders where this person is the contact" />
 
       <ActivitySection
         supabase={supabase} people={people} userId={user.id} kind="contact" id={id} organisationId={c.organization_id}

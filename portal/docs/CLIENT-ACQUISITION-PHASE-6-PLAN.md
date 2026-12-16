@@ -16,7 +16,7 @@ The owner has not yet answered Q1–Q7 (§19). Until they do, the provisional de
 |---|---|
 | Current branch | `portal/client-acquisition-phase-5`; head `16ce29d` "docs(portal): Phase 5 implementation and DEV verification record" |
 | Working tree | Clean, apart from this plan, which is untracked |
-| Phases 1–5 lineage | All on this branch, unpushed. The only remote branch is `origin/master` |
+| Phases 1–5 lineage | All on this branch, unpushed. No Client Acquisition branch exists on the remote (it has `master`, `main` and unrelated feature branches) |
 | Latest migration | `066_tender_activity_links.sql`. 051–066 are applied on DEV only; production has none of them |
 | Phase 5 record | `docs/CLIENT-ACQUISITION-PHASE-5.md`. DEV verification: 71/71, 46/46 and 36/36. Full suite: 1008 pass, 0 fail. `tsc` and build clean |
 

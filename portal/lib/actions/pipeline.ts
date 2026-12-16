@@ -253,6 +253,9 @@ export async function reopenOpportunity(id: string, raw: Record<string, unknown>
   });
   if (error) {
     if (error.message === "not_ready_for_stage") return gapsError(error, "Still needed to reopen at that stage");
+    if (error.message === "delivery_started") {
+      return { error: "This opportunity has an accepted proposal or delivery records (project or agreement), so it stays won." };
+    }
     return { error: safeError(error, "The opportunity could not be reopened.") };
   }
   refresh(o);

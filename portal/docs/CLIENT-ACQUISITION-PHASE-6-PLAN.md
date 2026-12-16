@@ -456,7 +456,20 @@ issue an invoice, take a payment, or activate an agreement.
 | R23 | Migration numbering | 067–069, plus 070 if R12 | Fold the bucket into 067 |
 | R24 | Where this plan is committed | As the first commit of the Phase 6 branch, as with T22 | Commit it now on the Phase 5 branch |
 
-## 19. Open questions for the owner (not yet answered)
+## 19. Open questions for the owner (answered 16 Dec 2026: all provisional defaults accepted)
+
+**Answered.** On 16 Dec 2026 the owner accepted all seven recommendations below, so each provisional default is now
+the decision:
+- **Q1:** 30 days, editable per proposal.
+- **Q2:** no VAT line by default; tax is set per proposal. A per-business default rate is to be added only once VAT
+  registration is confirmed.
+- **Q3:** payment terms are written per proposal.
+- **Q4:** the client account is created during the delivery handover, before it runs; nothing is created on acceptance.
+- **Q5:** the group logo plus the business name.
+- **Q6:** finance sees accepted proposals and their accepted versions only.
+- **Q7:** no standard wording; terms are written per proposal.
+
+The table below is kept as it was asked.
 
 These answers become implementation defaults; none of them blocks the design. Until the owner answers, the
 **provisional default** applies. Every default can be changed per proposal, and none needs a migration to change

@@ -84,6 +84,18 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
     ? await supabase.from("bookings").select("id, title, status, scheduled_at, client_id, opportunity_id").in("client_id", clientIds).order("created_at", { ascending: false }).limit(200)
     : { data: [] as { id: string; title: string; status: string; scheduled_at: string | null; client_id: string; opportunity_id: string | null }[] };
   const linkedBookings = (bookingRows ?? []).filter((b) => b.opportunity_id === id || !b.opportunity_id);
+  // R22: a read-only view of the Capture Films quotations of the bookings linked to this opportunity.
+  const linkedIds = linkedBookings.filter((b) => b.opportunity_id === id).map((b) => b.id);
+  const { data: quoteRows } = linkedIds.length
+    ? await supabase.from("quote_requests").select("id, reference, booking_id, currency, estimate_ugx, estimate_usd, created_at")
+        .in("booking_id", linkedIds).order("created_at", { ascending: false })
+    : { data: [] as { id: string; reference: string; booking_id: string; currency: string; estimate_ugx: number | null; estimate_usd: number | null; created_at: string }[] };
+  const { data: quoteReviews } = (quoteRows ?? []).length
+    ? await supabase.from("quote_reviews").select("quote_request_id, final_amount, final_currency, created_at")
+        .in("quote_request_id", (quoteRows ?? []).map((q) => q.id)).order("created_at", { ascending: false })
+    : { data: [] as { quote_request_id: string; final_amount: number; final_currency: string; created_at: string }[] };
+  const latestReview = new Map<string, { final_amount: number; final_currency: string }>();
+  for (const r of quoteReviews ?? []) if (!latestReview.has(r.quote_request_id)) latestReview.set(r.quote_request_id, r);
   const latestSent = (props ?? []).find((x) => x.status === "sent");
   const accepted = (props ?? []).find((x) => x.status === "accepted");
   const declined = (props ?? []).find((x) => x.status === "declined");
@@ -285,6 +297,20 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
               }))} />
             ) : <span className="ux-muted">No bookings from this organisation&apos;s client accounts</span>}
           </dd></div>
+          {(quoteRows ?? []).length ? <div><dt>Booking quotations</dt><dd>
+            {(quoteRows ?? []).map((q) => {
+              const est = q.currency === "USD" ? q.estimate_usd : q.estimate_ugx;
+              const rev = latestReview.get(q.id);
+              return (
+                <span key={q.id} style={{ display: "block" }}>
+                  <Link href={`/admin/bookings/${q.booking_id}`}>{q.reference}</Link>
+                  {est !== null && est !== undefined ? <> · estimate {formatMoney(Number(est), q.currency)}</> : null}
+                  {rev ? <> · reviewed {formatMoney(Number(rev.final_amount), rev.final_currency)}</> : <span className="ux-muted"> · not reviewed</span>}
+                </span>
+              );
+            })}
+            <span className="ux-muted" style={{ display: "block", fontSize: 12 }}>Read only. Quotations are reviewed on each booking.</span>
+          </dd></div> : null}
         </dl>
         <p className="ux-muted" style={{ fontSize: 12, marginTop: 8 }}>
           Projects and agreements link here only through a proposal&apos;s handover. Linking a booking changes nothing else on it.

@@ -146,7 +146,7 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
         </dl>
       </Section>
 
-      <Section title={`Version ${p.current_version}${frozen ? " · approved, frozen" : " · draft"}`}>
+      <Section title={`Version ${p.current_version}${frozen ? " · approved, frozen" : p.status === "in_review" ? " · awaiting approval" : " · draft"}`}>
         <dl className="ux-dl">
           <Row label="Valid until" value={current.valid_until} />
           <Row label="Tax" value={Number(current.tax_rate) > 0 ? `${current.tax_label} (${Number(current.tax_rate)}%)` : "No tax line"} />

@@ -818,7 +818,7 @@ test("down migrations 066-063: refuse while tender data or tender links exist; n
   });
   await db2.exec("INSERT INTO storage.objects (bucket_id, name) VALUES ('tender-documents', 'probe/kept.pdf')");
   // Phase 6 builds on tenders and is reversed first (no proposals exist here).
-  for (const f of ["070_proposal_documents", "069_delivery_links", "068_proposal_functions", "067_proposals"]) await down2(f);
+  for (const f of ["071_reports", "070_proposal_documents", "069_delivery_links", "068_proposal_functions", "067_proposals"]) await down2(f);
   await down2("066_tender_activity_links");
   await down2("065_tender_functions");
   await assert.rejects(down2("064_tender_documents"), /SET app.confirm_drop_tenders/);

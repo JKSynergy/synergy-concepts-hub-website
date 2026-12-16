@@ -3,6 +3,7 @@ import { NavLink as Link } from "@/components/nav-link";
 import { createClient } from "@/lib/supabase/server";
 import { EmptyState, PageHeader, Section } from "@/components/ux/primitives";
 import { isOperationalStaff, isAdmin as isAdminRole } from "@/lib/security/roles";
+import BusinessDevelopmentCards from "./bd-cards";
 
 function greeting(): string {
   const hour = Number(
@@ -252,6 +253,8 @@ export default async function AdminDashboardPage() {
           <EmptyState title="All clear.">No changes requested, pending enquiries or overdue invoices.</EmptyState>
         )}
       </Section>
+
+      <BusinessDevelopmentCards supabase={supabase} userId={user.id} />
 
       <div className="ux-cols">
         <Section title="Recent work">

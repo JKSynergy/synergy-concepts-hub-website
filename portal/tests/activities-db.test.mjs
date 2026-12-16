@@ -105,7 +105,9 @@ test("060-062: RLS on with one staff-only read policy, no direct writes, no anon
   const fns = await rows(db, `SELECT p.proname, p.prosecdef, has_function_privilege('authenticated', p.oid, 'EXECUTE') auth,
     has_function_privilege('anon', p.oid, 'EXECUTE') anon, array_to_string(p.proconfig, ',') cfg
     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-    WHERE n.nspname = 'public' AND (p.proname LIKE '%activit%' OR p.proname IN ('kampala_date', 'save_notification_preferences'))`);
+    WHERE n.nspname = 'public' AND (p.proname LIKE '%activit%' OR p.proname IN ('kampala_date', 'save_notification_preferences'))
+      -- Phase 7's read-only report_activity (071, SECURITY INVOKER) is checked in reports-db.test.mjs.
+      AND p.proname NOT LIKE 'report\\_%'`);
   for (const f of fns) {
     assert.equal(f.anon, false, `${f.proname} anon`);
     assert.equal(f.auth, callable.includes(f.proname), `${f.proname} authenticated EXECUTE`);
@@ -689,7 +691,7 @@ test("down migrations 062-060: refuse to drop activity data without confirmation
   await asUser(db, ids.staff, async () => { const p = await pipeline(db, ids); await plan(db, p.org, { opportunities: [p.opp] }); });
   const down = (f) => db.exec(readFileSync(new URL(`../supabase/migrations/down/${f}.down.sql`, import.meta.url), "utf8"));
   // Phases 6 and 5 build on these tables and are reversed first (no proposals or tenders exist here).
-  for (const f of ["070_proposal_documents", "069_delivery_links", "068_proposal_functions", "067_proposals", "066_tender_activity_links", "065_tender_functions", "064_tender_documents", "063_tenders"]) await down(f);
+  for (const f of ["071_reports", "070_proposal_documents", "069_delivery_links", "068_proposal_functions", "067_proposals", "066_tender_activity_links", "065_tender_functions", "064_tender_documents", "063_tenders"]) await down(f);
   await down("062_activity_functions");
   await down("061_activity_notices");
   await assert.rejects(down("060_activities"), /Activities exist/);

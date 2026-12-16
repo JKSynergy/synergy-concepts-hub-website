@@ -122,6 +122,9 @@ export const NAV_GROUPS: NavGroup[] = [
       // Phase 6. The count is proposal_attention_count(): awaiting approval (admin) plus the
       // signed-in person's sent proposals whose price expires within 7 days. Finance has no link (R18).
       { href: "/admin/proposals", label: "Proposals and quotations", match: ["/admin/proposals"], roles: OPERATIONAL, badge: "proposals" },
+      // Phase 7: business development reporting. Admin and staff; finance has no link and the
+      // route guard sends finance away (Q7). Not the finance Reports page.
+      { href: "/admin/insights", label: "Insights", match: ["/admin/insights"], roles: OPERATIONAL },
     ],
   },
   {

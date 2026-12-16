@@ -308,7 +308,7 @@ test("down migrations remove 053, 052 and 051 cleanly and leave client accounts 
     await db.query("SELECT public.link_client_to_organization($1, $2)", [ids.c1, org]);
   });
   // Later migrations that build on these tables are reversed first.
-  for (const f of ["070_proposal_documents", "069_delivery_links", "068_proposal_functions", "067_proposals", "066_tender_activity_links", "065_tender_functions", "064_tender_documents", "063_tenders", "062_activity_functions", "061_activity_notices", "060_activities", "059_lead_conversion_safeguards", "058_opportunity_functions", "057_opportunities",
+  for (const f of ["071_reports", "070_proposal_documents", "069_delivery_links", "068_proposal_functions", "067_proposals", "066_tender_activity_links", "065_tender_functions", "064_tender_documents", "063_tenders", "062_activity_functions", "061_activity_notices", "060_activities", "059_lead_conversion_safeguards", "058_opportunity_functions", "057_opportunities",
     "056_enquiry_safeguards", "055_sales_lead_functions", "054_sales_leads",
     "053_organisation_functions", "052_organisations_and_contacts", "051_business_units"]) {
     await db.exec(readFileSync(new URL(`../supabase/migrations/down/${f}.down.sql`, import.meta.url), "utf8"));

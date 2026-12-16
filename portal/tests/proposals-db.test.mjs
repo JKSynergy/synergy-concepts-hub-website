@@ -609,7 +609,7 @@ test("down migrations refuse while data or links exist, never touch the bucket, 
   {
     const { db } = await setup();
     const tablesBefore = await rows(db, "SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name IN ('bookings', 'projects', 'service_agreements') ORDER BY 1, 2");
-    for (const n of ["070_proposal_documents", "069_delivery_links", "068_proposal_functions", "067_proposals"]) await db.exec(down(n));
+    for (const n of ["071_reports", "070_proposal_documents", "069_delivery_links", "068_proposal_functions", "067_proposals"]) await db.exec(down(n));
     const left = await rows(db, "SELECT proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public' AND (proname LIKE '%proposal%' OR proname LIKE '%delivery_link%') AND proname <> 'log_provider_operation_proposal_audit'");
     assert.deepEqual(left, []);
     assert.equal((await one(db, "SELECT to_regclass('public.proposals') AS t")).t, null);

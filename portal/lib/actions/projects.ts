@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendEmail, projectUpdateEmail } from "@/lib/email/notify";
+import { getPortalBaseUrl } from "@/lib/portal-url";
 import { deliverableStoragePath, isUuid, safeFileName } from "@/lib/security/access";
 import {
   createDeliverableUploadIntent,
@@ -241,8 +242,7 @@ export async function addUpdate(
         .single();
 
       if (client?.email) {
-        const base =
-          process.env.NEXT_PUBLIC_PORTAL_URL ?? "http://localhost:3000";
+        const base = getPortalBaseUrl();
         await sendEmail({
           to: client.email,
           subject: `Update on "${project.title}"`,

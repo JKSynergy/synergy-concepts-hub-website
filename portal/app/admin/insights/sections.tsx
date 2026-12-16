@@ -389,24 +389,26 @@ export function WonVsInvoiced({ f, data }: { f: InsightFilters; data: Loaded<Rep
   const inv = (id: string | null, m: string) => data.rows.filter((r) => r.metric === m && r.ref_id === id);
   return (
     <Frame id="won_vs_invoiced" k="won_vs_invoiced" f={f}
-      note="Administrators only. Comparison only; revenue is in the Finance reports. Issued invoices (not drafts or cancelled) on projects handed over from each won opportunity. Different currencies are shown apart.">
+      note="Administrators only. Comparison only; revenue is in the Finance reports. Invoiced means every invoice that is not cancelled (plan §6.1), on projects handed over from each won opportunity; the part still in draft is shown beneath it. Different currencies are shown apart, never added.">
       {data.error ? <Failed error={data.error} /> : (
-        <Table head={["Won", "Organisation", "Won value", "Projects", "Invoiced", "Difference", "Draft invoices"]}
+        <Table head={["Won", "Organisation", "Won value", "Projects", "Invoiced (not cancelled)", "Difference"]}
           empty="No opportunity was won in this period."
           rows={won.map((w) => {
-            const issued = inv(w.ref_id, "invoiced");
-            const same = issued.find((r) => r.currency === w.currency);
-            const other = issued.filter((r) => r.currency !== w.currency);
-            const drafts = inv(w.ref_id, "draft_invoices");
+            // Non-cancelled = issued + draft, per currency (the function returns the two parts).
+            const parts = [...inv(w.ref_id, "invoiced"), ...inv(w.ref_id, "draft_invoices")];
+            const total = sumByCurrency(parts);
+            const same = total.find((r) => r.currency === w.currency);
+            const other = total.filter((r) => r.currency !== w.currency);
+            const draft = sumByCurrency(inv(w.ref_id, "draft_invoices")).find((r) => r.currency === w.currency);
             const value = Number(w.amount ?? 0);
             return [
               <Link key="w" href={`/admin/pipeline/${w.ref_id}`}>{w.dim1}</Link>, w.dim2 ?? "",
               w.amount === null ? <span key="v" className="ux-muted">No confirmed value</span> : formatMoney(value, w.currency),
               w.n ? w.n : <span key="p" className="ux-muted">Not handed over</span>,
-              <span key="i">{same ? formatMoney(Number(same.amount), same.currency) : formatMoney(0, w.currency)}
-                {other.length ? <small className="ux-cell-sub">Also {currencyList(sumByCurrency(other))} (not compared)</small> : null}</span>,
+              <span key="i">{formatMoney(same?.amount ?? 0, w.currency)}
+                {draft ? <small className="ux-cell-sub">of which {formatMoney(draft.amount, draft.currency)} still in draft</small> : null}
+                {other.length ? <small className="ux-cell-sub">Also {currencyList(other)} (other currency, not compared)</small> : null}</span>,
               w.amount === null ? "" : formatMoney(value - Number(same?.amount ?? 0), w.currency),
-              drafts.length ? currencyList(sumByCurrency(drafts)) : "",
             ];
           })} />
       )}

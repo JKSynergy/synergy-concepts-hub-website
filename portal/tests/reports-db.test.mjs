@@ -6,6 +6,7 @@ import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createDb, seed, asUser, rejects } from "./helpers/db.mjs";
+import { withInvoicedTotals } from "../lib/insights/sections.ts";
 
 const DOWN = (n) => readFileSync(new URL(`../supabase/migrations/down/${n}.down.sql`, import.meta.url), "utf8");
 const UP = (n) => readFileSync(new URL(`../supabase/migrations/${n}.sql`, import.meta.url), "utf8");
@@ -468,6 +469,42 @@ test("071: won versus invoiced — issued and draft invoices apart, currencies n
     assert.deepEqual(inv, [["UGX", 2, 500000], ["USD", 1, 50]], "issued only; the USD invoice is kept apart");
     assert.deepEqual(pick(r, "draft_invoices").map((x) => [x.currency, num(x.amount)]), [["UGX", 500000]]);
     assert.equal(pick(r, "invoiced", (x) => x.ref_id === OPP(2)).length, 0, "not handed over: nothing invoiced");
+    // The approved definition (plan §6.1): invoiced = every non-cancelled invoice = issued + draft, per currency.
+    const totals = withInvoicedTotals(r).filter((x) => x.metric === "invoiced_total" && x.ref_id === OPP(1)).map((x) => [x.currency, x.n, num(x.amount)]);
+    assert.deepEqual(totals.sort(), [["UGX", 3, 1000000], ["USD", 1, 50]], "sent + paid + draft; the cancelled 999 is not counted");
+  });
+});
+
+test("071: archive rule — a record is left out only by its own archive flag, never by its parent's", async () => {
+  // Leads, activities, tenders, proposals and library documents have their own archive flag and are left out when
+  // archived (as on their list pages). Opportunities have none, so they are always counted, even when their lead or
+  // organisation is archived (the pipeline list shows them too).
+  const T = uid("3d000000-0000", 90);
+  const P = uid("4e000000-0000", 90);
+  await scenario(`${org(1)} ${org(2)}
+    ${lead(1, { org: 1, created: at("2026-07-03") })} ${lead(2, { org: 2, created: at("2026-07-04") })}
+    ${opp(1, { lead: 1, stage: "won", cur: "UGX", conf: 1000, closedOn: "2026-07-10" })}
+    ${opp(2, { lead: 2, org: 2, stage: "discovery", cur: "UGX", est: 5000 })}
+    UPDATE public.sales_leads SET archived_at = now() WHERE id = '${LEAD(1)}';
+    UPDATE public.organizations SET archived_at = now() WHERE id = '${ORG(2)}';
+    INSERT INTO public.tenders (id, reference, tender_type, title, organization_id, source, created_at, archived_at, archive_reason)
+      VALUES ('${T}', 'TND-2026-7090', 'rfq', 'Archived tender (test)', '${ORG(1)}', 'email_invitation', '${at("2026-07-05")}', now(), 'Entered twice (test)');
+    INSERT INTO public.tender_businesses (tender_id, business) VALUES ('${T}', 'concepts_hub');
+    INSERT INTO public.proposals (id, reference, organization_id, opportunity_id, business, title, doc_type, status, currency, current_version,
+        created_at, archived_at, archive_reason)
+      VALUES ('${P}', 'PRO-2026-8090', '${ORG(1)}', '${OPP(1)}', 'concepts_hub', 'Archived proposal (test)', 'quotation', 'draft', 'UGX', 1,
+        '${at("2026-07-06")}', now(), 'Entered twice (test)');`, async () => {
+    const P2 = ["2026-07-01", "2026-07-31"];
+    const fun = await call(ids.staff, "SELECT * FROM public.report_funnel($1, $2, NULL, 'business')", P2);
+    assert.equal(pick(fun, "created").reduce((t, x) => t + x.n, 0), 1, "the archived lead is left out of the cohort");
+    const out = await call(ids.staff, "SELECT * FROM public.report_outcomes($1, $2, NULL)", P2);
+    assert.equal(pick(out, "outcome", (x) => x.dim1 === "won")[0].n, 1, "its won opportunity still counts (no archive of its own)");
+    const pipe = await call(ids.staff, "SELECT * FROM public.report_pipeline_now(NULL)");
+    assert.equal(pick(pipe, "stage").reduce((t, x) => t + x.n, 0), 1, "an archived organisation's open opportunity still counts");
+    const ten = await call(ids.staff, "SELECT * FROM public.report_tenders($1, $2, NULL)", P2);
+    assert.equal(pick(ten, "by_status").length, 0, "the archived tender is left out");
+    const pro = await call(ids.staff, "SELECT * FROM public.report_proposals($1, $2, NULL)", P2);
+    assert.equal(pick(pro, "by_status").length, 0, "the archived proposal is left out");
   });
 });
 

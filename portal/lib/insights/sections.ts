@@ -94,7 +94,8 @@ const METRIC_LABELS: Record<string, string> = {
   acceptance_rate: "Acceptance rate (accepted of accepted + declined)", time_to_approval: "Submitted to approved",
   time_to_response: "Sent to response", accepted_value: "Accepted value", expired_unanswered: "Expired without a response",
   completed: "Completed", planned: "Planned", overdue: "Overdue", by_owner: "Completed, by owner",
-  note: "Note", invoiced: "Invoiced (issued)", draft_invoices: "Draft invoices",
+  note: "Note", invoiced: "Invoiced: issued part (sent, paid or overdue)", draft_invoices: "Invoiced: draft part (not yet sent)",
+  invoiced_total: "Invoiced, not cancelled (issued + draft)",
 };
 
 export function metricLabel(m: string): string {
@@ -121,7 +122,32 @@ export function rowLabels(key: SectionKey, r: ReportRow, f?: InsightFilters): [s
 const n = (v: unknown) => (v === null || v === undefined || v === "" ? null : Number(v));
 
 /** CSV headers and rows for a section. No contact details are ever included. */
+/**
+ * Won versus invoiced: the approved definition (plan §6.1) is the total of non-cancelled invoices.
+ * The database returns its two parts (issued, draft); this adds the total per opportunity and
+ * currency, so the export carries the approved figure and its breakdown.
+ */
+export function withInvoicedTotals(rows: ReportRow[]): ReportRow[] {
+  const out: ReportRow[] = [];
+  const parts = rows.filter((r) => r.metric === "invoiced" || r.metric === "draft_invoices");
+  for (const w of rows.filter((r) => r.metric === "won")) {
+    out.push(w);
+    const mine = parts.filter((p) => p.ref_id === w.ref_id).map((p) => ({ ...p, dim1: w.dim1 }));
+    for (const cur of [...new Set(mine.map((p) => p.currency))]) {
+      const c = mine.filter((p) => p.currency === cur);
+      out.push({ metric: "invoiced_total", dim1: w.dim1, dim2: null, currency: cur, n: c.reduce((s, p) => s + Number(p.n ?? 0), 0),
+        amount: Math.round(c.reduce((s, p) => s + Number(p.amount ?? 0), 0) * 100) / 100, num: null, den: null,
+        median_days: null, avg_days: null, ref_id: w.ref_id });
+      out.push(...c);
+    }
+  }
+  // Anything else the function returns (none today) is kept, after the comparison rows.
+  out.push(...rows.filter((r) => r.metric !== "won" && r.metric !== "invoiced" && r.metric !== "draft_invoices"));
+  return out;
+}
+
 export function sectionCsv(key: SectionKey, rows: ReportRow[] | StageRateRow[], f: InsightFilters): { headers: string[]; rows: unknown[][] } {
+  if (key === "won_vs_invoiced") rows = withInvoicedTotals(rows as ReportRow[]);
   if (key === "stage_rates") {
     return {
       headers: ["Business", "Stage", "Won", "Lost", "Decided (denominator)", "Closed without decision", "Still open",

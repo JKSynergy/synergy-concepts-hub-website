@@ -30,10 +30,10 @@
 //  7. A detailed report is written to phase2c-reports/migration-067-070-report[.<mode>].json.
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { resolve, join } from "node:path";
-import { createHash } from "node:crypto";
 import { assertDevTarget, assertDbUrlMatchesRef, makeRedactor, writesConfirmed, GuardError } from "./phase2c-guard.mjs";
 import { openPgConnection } from "./apply-migration-013.mjs";
 import { diffFingerprints, verifySnapshot } from "./apply-migrations-057-059.mjs";
+import { sha256MigrationFile, sha256Text } from "./migration-fingerprint.mjs";
 
 export const DEV_REF = "outuocpsotiozkpyksex";
 export const BUCKET = "proposal-documents";
@@ -62,8 +62,9 @@ export const PUBLIC_FNS_069 = ["set_booking_opportunity", "revoke_proposal_accep
 export const INTERNAL_FNS_069 = ["guard_delivery_links", "guard_booking_opportunity", "guard_opportunity_delivery"];
 export const PUBLIC_FNS_070 = ["register_proposal_signed_copy", "record_proposal_signed_copy_download"];
 
+/** Line-ending independent (see migration-fingerprint.mjs); the recorded values are unchanged. */
 export function sha256File(file) {
-  return createHash("sha256").update(readFileSync(resolve("supabase/migrations", file))).digest("hex");
+  return sha256MigrationFile(file);
 }
 
 /** Columns, row count and content hash of every existing public table (new tables excluded). */
@@ -211,7 +212,8 @@ export async function runMigrations067to070({ env = process.env, mode = "one", s
     if (!verifyOnly && toApply.length === 0) log("Nothing pending.");
     for (const m of toApply) {
       const raw = readFileSync(resolve("supabase/migrations", m.file), "utf8");
-      const sha256 = createHash("sha256").update(raw).digest("hex");
+      const sha256 = sha256Text(raw);
+      if (sha256 !== FINGERPRINTS[m.file]) throw new GuardError(`${m.file} changed after the fingerprint check; stopping.`);
       if (!/^\s*BEGIN;/m.test(raw) || !/COMMIT;\s*$/i.test(raw)) throw new Error(`${m.file}: expected one BEGIN … COMMIT block.`);
       const body = raw.replace(/\bCOMMIT;\s*$/i, "").replace(/^\s*BEGIN;/m, "");
       const before = await fingerprint(client);

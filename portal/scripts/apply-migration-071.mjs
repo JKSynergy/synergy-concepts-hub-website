@@ -25,10 +25,10 @@
 //  7. A detailed report is written to phase2c-reports/migration-071-report[.verify].json.
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { resolve, join } from "node:path";
-import { createHash } from "node:crypto";
 import { assertDevTarget, assertDbUrlMatchesRef, makeRedactor, writesConfirmed, GuardError } from "./phase2c-guard.mjs";
 import { openPgConnection } from "./apply-migration-013.mjs";
 import { diffFingerprints, verifySnapshot } from "./apply-migrations-057-059.mjs";
+import { sha256MigrationFile, sha256Text } from "./migration-fingerprint.mjs";
 
 export const DEV_REF = "outuocpsotiozkpyksex";
 export const FILE = "071_reports.sql";
@@ -49,15 +49,10 @@ export const INDEXES = {
   activities_status_occurred_idx: /ON public\.activities USING btree \(status, occurred_at\)/,
 };
 
-/**
- * sha256 of the file with line endings normalised to LF, so a Windows checkout (core.autocrlf)
- * gives the same fingerprint as the reviewed file. Any other change still fails.
- */
-export function sha256Text(text) {
-  return createHash("sha256").update(text.replace(/\r\n/g, "\n")).digest("hex");
-}
+/** Line-ending independent (see migration-fingerprint.mjs). */
+export { sha256Text };
 export function sha256File(file) {
-  return sha256Text(readFileSync(resolve("supabase/migrations", file), "utf8"));
+  return sha256MigrationFile(file);
 }
 
 /** Columns, row count and content hash of every public table. */

@@ -9,7 +9,7 @@ import { financialYearStart, filtersQuery, isDay, parseFilters, periodRange } fr
 import { currencyList, rateText, sumByCurrency, type ReportRow } from "../lib/insights/format.ts";
 import { csvCell, toCsv } from "../lib/insights/csv.ts";
 import {
-  ADMIN_ONLY_SECTIONS, SECTION_KEYS, auditFilters, exportFileName, isSectionKey, sectionCall, sectionCsv,
+  ADMIN_ONLY_SECTIONS, SECTION_KEYS, auditFilters, exportFileName, isSectionKey, sectionCall, sectionCsv, withInvoicedTotals,
 } from "../lib/insights/sections.ts";
 
 const migration = readFileSync(new URL("../supabase/migrations/071_reports.sql", import.meta.url), "utf8");
@@ -129,4 +129,27 @@ test("CSV rows carry labels and numbers, never contact details", () => {
     closed_without_decision: 1, still_open: 2, decided: 20, rate: "1.0000", ci_lower: "0.8389", ci_upper: "1.0000", eligible: true, reason: null }], f);
   assert.equal(rates.headers[4], "Decided (denominator)");
   assert.equal(rates.rows[0][10], "yes");
+});
+
+test("won versus invoiced export: invoiced means not cancelled (issued + draft), per currency, with its parts", () => {
+  const f = parseFilters({}, "2026-12-16", true);
+  const row = (metric: string, currency: string | null, n: number, amount: number | null, ref: string, dim1: string | null = null) =>
+    ({ metric, dim1, dim2: null, currency, n, amount, num: null, den: null, median_days: null, avg_days: null, ref_id: ref }) as ReportRow;
+  const rows = [
+    row("won", "UGX", 1, 1000000, "o1", "OPP-2026-0001"), row("won", "USD", 0, 500, "o2", "OPP-2026-0002"),
+    row("invoiced", "UGX", 2, 500000, "o1"), row("draft_invoices", "UGX", 1, 250000.5, "o1"), row("invoiced", "USD", 1, 50, "o1"),
+  ];
+  const out = withInvoicedTotals(rows);
+  assert.deepEqual(out.map((r) => [r.metric, r.dim1, r.currency, r.n, r.amount]), [
+    ["won", "OPP-2026-0001", "UGX", 1, 1000000],
+    ["invoiced_total", "OPP-2026-0001", "UGX", 3, 750000.5],
+    ["invoiced", "OPP-2026-0001", "UGX", 2, 500000],
+    ["draft_invoices", "OPP-2026-0001", "UGX", 1, 250000.5],
+    ["invoiced_total", "OPP-2026-0001", "USD", 1, 50],
+    ["invoiced", "OPP-2026-0001", "USD", 1, 50],
+    ["won", "OPP-2026-0002", "USD", 0, 500],
+  ]);
+  const csv = sectionCsv("won_vs_invoiced", rows, f);
+  assert.equal(csv.rows[1][0], "Invoiced, not cancelled (issued + draft)");
+  assert.equal(csv.rows[1][1], "OPP-2026-0001");
 });

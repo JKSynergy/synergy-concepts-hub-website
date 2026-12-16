@@ -3,9 +3,9 @@
 // PGlite is a single connection: this rehearses the checks, not concurrency.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { GuardError } from "../scripts/phase2c-guard.mjs";
+import { sha256Text } from "../scripts/migration-fingerprint.mjs";
 import { createDb, asUser, seed } from "./helpers/db.mjs";
 
 const runner = await import("../scripts/apply-migrations-067-070.mjs");
@@ -27,7 +27,10 @@ test("067-070 runner: recorded fingerprints match the migration files; files are
   assert.deepEqual(Object.keys(runner.FINGERPRINTS).sort(), runner.MIGRATIONS.map((m) => m.file).sort());
   for (const m of runner.MIGRATIONS) {
     const raw = readFileSync(new URL(`../supabase/migrations/${m.file}`, import.meta.url));
-    assert.equal(createHash("sha256").update(raw).digest("hex"), runner.FINGERPRINTS[m.file], `${m.file} fingerprint`);
+    assert.equal(runner.sha256File(m.file), runner.FINGERPRINTS[m.file], `${m.file} fingerprint`);
+    // A Windows checkout (CRLF) of the same file gives the same fingerprint; the stored bytes are LF.
+    assert.equal(sha256Text(raw.toString().replace(/\r?\n/g, "\r\n")), runner.FINGERPRINTS[m.file], `${m.file} CRLF checkout`);
+    assert.notEqual(sha256Text(raw.toString() + " "), runner.FINGERPRINTS[m.file], `${m.file} edited`);
     assert.match(raw.toString(), /^\s*BEGIN;/m);
     assert.match(raw.toString(), /COMMIT;\s*$/);
     assert.doesNotMatch(raw.toString(), /DELETE\s+FROM\s+storage\.|cron\.schedule|DROP\s+TABLE|DELETE\s+FROM\s+public\.(?!proposal)/i);

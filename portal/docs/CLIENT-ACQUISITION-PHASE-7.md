@@ -40,9 +40,9 @@ point was taken from the approved plan (§8.2.1 and §15–§18), and nothing be
        database also ignores it for non-administrators and returns a note row (shown if it ever appears).
   9. **Won versus invoiced (administrators only, R13):**
      - each won opportunity's confirmed value;
-     - issued invoices on the projects handed over from it;
-     - the difference;
-     - draft invoices, shown apart.
+     - invoiced: every **non-cancelled** invoice on the projects handed over from it (the approved definition),
+       with the part still in draft shown beneath it;
+     - the difference.
      - Different currencies are never compared or added.
 - **Filters:**
   - Period: this month, this quarter, financial year to date from 1 July (Q3), last 12 months, or custom dates of
@@ -212,10 +212,10 @@ Only refusals are tried here; successful exports were made through the real rout
 
 | File | What |
 |---|---|
-| `tests/reports-db.test.mjs` (16) | security modes, grants and indexes; roles; input checks; export audit; one scenario per report with controlled fixtures and exact answers (Kampala day boundary at 21:30 UTC; ever-qualified; in progress is not a loss; linked tender counted once; per-stage evidence at the threshold edges, duplicate history counted once, 24-month look-back, no pooling; weighted forecast only where eligible; 1,200 activities aggregated; archived activity left out; won versus invoiced with issued, draft, cancelled and other-currency invoices); no report writes anything; rollback and re-apply |
+| `tests/reports-db.test.mjs` (17) | security modes, grants and indexes; roles; input checks; export audit; one scenario per report with controlled fixtures and exact answers (Kampala day boundary at 21:30 UTC; ever-qualified; in progress is not a loss; linked tender counted once; per-stage evidence at the threshold edges, duplicate history counted once, 24-month look-back, no pooling; weighted forecast only where eligible; 1,200 activities aggregated; archived activity left out; won versus invoiced with issued, draft, cancelled and other-currency invoices, and the non-cancelled total; the archive rule); no report writes anything; rollback and re-apply |
 | `tests/reports-runner.test.mjs` (4) | DEV guard, fingerprint, single transaction with nothing destructive and no conversion, "no table may change", full PGlite rehearsal of the object checks and probes (≥ 75 checks), and that a wrongly granted function is caught |
 | `tests/reports-seed.test.mjs` (1) | the DEV seed's exact RPC calls as staff on PGlite, labels, and where the data shows in each report |
-| `tests/insights-unit.test.ts` (10) | financial year and periods, filter parsing from untrusted input, rate display, per-currency sums, CSV formula-injection protection, quoting and BOM, the section list equals 071's allow-list, argument and audit keys |
+| `tests/insights-unit.test.ts` (11) | financial year and periods, filter parsing from untrusted input, rate display, per-currency sums, CSV formula-injection protection, quoting and BOM, the section list equals 071's allow-list, argument and audit keys, the won-versus-invoiced export total |
 | `tests/insights-pages.test.mjs` (5) | every function the page, cards and route call exists with those argument names; server components only and no service key; export route order (401, 404s, audit before data, no file if the audit fails, headers); admin-only parts hidden from staff; finance Reports page untouched |
 | `tests/workspace-nav.test.ts`, `tests/pwa-portal.test.mjs` | Insights link order and roles; the export route and `/admin/insights` are never cached by the service worker |
 
@@ -263,20 +263,102 @@ Final full suite and build results are in §Commits.
 
 ## Deviations from the plan (documented, not silent)
 
-1. **Won versus invoiced counts issued invoices only.** The plan said "non-cancelled". Draft invoices are now shown in
-   their own column rather than counted as invoiced, because a draft has not been sent to the client.
-2. **`report_stage_win_rates`** returns a typed row per business and stage rather than the generic row shape, so the
+1. **`report_stage_win_rates`** returns a typed row per business and stage rather than the generic row shape, so the
    evidence table can show every count (plan §6.1 lists the function; the shape is an implementation choice).
-3. **Archived records are left out** of the lead, activity, tender and proposal figures, as the list pages do by
-   default. The plan did not say either way.
+
+## Owner review follow-up (16 Dec 2026)
+
+The owner's review raised six items. Each is resolved as follows.
+
+### 1. Won versus invoiced: reconciled to "non-cancelled"
+
+The first build counted issued invoices only. It now follows the approved definition (plan §6.1): **invoiced is the
+total of every invoice that is not cancelled**, issued and draft together, per currency.
+
+- Migration 071 is unchanged: `report_won_vs_invoiced` already returned the non-cancelled invoices in two parts
+  (`invoiced` = issued, `draft_invoices` = draft) and never cancelled ones.
+- The page shows "Invoiced (not cancelled)" as one figure, with "of which … still in draft" beneath it; the difference
+  is the won value less that figure. Other currencies are listed apart and never compared.
+- The CSV adds an "Invoiced, not cancelled (issued + draft)" row per opportunity and currency, followed by its two
+  labelled parts, each carrying the opportunity reference (`withInvoicedTotals` in `lib/insights/sections.ts`).
+- Tests: the database test checks sent + paid + draft = the total and that the cancelled invoice is not counted; a unit
+  test checks the export rows.
+
+### 2. Archived records: one rule, applied everywhere, and tested
+
+**A record is left out only by its own archive flag, never by its parent's.**
+
+| Record | Own archive flag | In the reports |
+|---|---|---|
+| Leads | yes (`archive_sales_lead`, admin) | left out when archived (funnel) |
+| Activities | yes | left out (activity, no-recent-activity count) |
+| Tenders | yes | left out (tenders) |
+| Proposals | yes | left out (proposals) |
+| Company library documents | yes (and superseded) | left out (expiring documents count) |
+| Opportunities | **none** (they are closed, never archived) | always counted, including when their lead or organisation is archived |
+| Organisations | yes | not filtered: an archived (or merged) organisation's opportunities, tenders and proposals still count; its name is still shown |
+| Projects and invoices | none | always counted (cancelled invoices excluded) |
+
+This matches each list page's default. Archiving is a tidy-up for mistakes and duplicates; it does not rewrite history,
+so an archived lead's won opportunity stays won. A new database test sets up an archived lead with a won opportunity,
+an archived organisation with an open opportunity, an archived tender and an archived proposal, and checks each rule.
+The Insights page says so under the period line.
+
+### 3. Migration indexes: measured, with a production sizing check
+
+071 creates three indexes inside its transaction, not `CONCURRENTLY`. While each builds, its table can still be read
+(the reports keep working) but `INSERT`, `UPDATE` and `DELETE` wait; the locks are held until 071 commits.
+
+- Measured locally (`scripts/phase7-index-timing.mjs`, PGlite, in memory; usually slower than a managed server):
+
+  | Rows per table | opportunities | opportunity_history | activities |
+  |---|---|---|---|
+  | 10,000 | 5 ms | 19 ms | 18 ms |
+  | 100,000 | 39 ms | 209 ms | 193 ms |
+  | 500,000 | 201 ms | 1,286 ms | 1,131 ms |
+
+- DEV today: 9 opportunities, 58 history rows, 9 activities.
+- Production was not inspected (never connected). Before approving 071 for production, the owner can run the read-only
+  `scripts/phase7-production-sizing.sql` in the production SQL editor. Below about 500,000 rows per table, writes would
+  pause for a second or two at most; far above that, build the indexes `CONCURRENTLY` in a separate step instead.
+- The concurrency check (item 5, part C) confirmed the behaviour on DEV with real connections.
+
+### 4. Migration fingerprints: line-ending independent for 067–071
+
+Git stores the migrations with LF line endings; `core.autocrlf=true` writes CRLF on a Windows checkout (34 migration
+files are CRLF in this working copy today). The Phase 6 runner hashed raw bytes, so a fresh Windows checkout of
+067–070 would have been refused.
+
+- New `scripts/migration-fingerprint.mjs` turns CRLF into LF before hashing; any other change (a lone CR, a changed
+  character) still fails.
+- Both `apply-migrations-067-070.mjs` and `apply-migration-071.mjs` use it, and the 067–070 runner now re-checks the
+  fingerprint of the exact text it applies, as 071 already did.
+- **No migration file and no recorded fingerprint changed**: they were taken from LF files, where the normalisation
+  changes nothing. Tests check each file's fingerprint as stored, as a CRLF checkout, and that an edit is caught.
+- Earlier runners (057–066) keep their own hashing; they were not part of this item.
+
+### 5. Concurrency: verified on DEV with real simultaneous connections
+
+`scripts/phase7-concurrency.mjs` (report `phase2c-reports/phase7-concurrency.json`): **PASS 13/13**, 12 separate
+database sessions, every transaction rolled back, and every public table (89) identical before and after.
+
+- **A. Simultaneous exports:** 12 sessions (staff and admin) recorded an export at the same moment. All succeeded in
+  1.6 s in all, none waited on another, and each saw only its own uncommitted audit row.
+- **B. Reports during a change:** while one session held an uncommitted change to an opportunity's value, 8 sessions
+  ran the pipeline, forecast and activity reports at once. None was blocked (slowest 0.65 s), all saw only committed
+  totals (no dirty reads), and the totals were unchanged after the rollback.
+- **C. Index build:** while one session built an index on `activities`, a write to that table waited (lock timeout,
+  55P03), a report reading it still ran, and the write went through once the build ended.
+
+Not covered: concurrent HTTP requests through the Next.js export route (the database layer, where the audit row and
+locks live, is what was tested), and load at production volumes.
+
+### 6. Finance Reports CSV: accepted exception, documented separately
+
+See `docs/KNOWN-ISSUE-FINANCE-REPORTS-CSV.md`. Phase 7 does not change the finance Reports page.
 
 ## Known limitations and notes
 
-- **Concurrency was not tested.** PGlite is a single connection. The functions only read, so there is nothing to
-  race, but no multi-connection test was run.
-- **The indexes are created inside the migration's transaction**, not `CONCURRENTLY`. That was fine on DEV's small
-  tables. On a large production table it would briefly block writes to `opportunities`, `opportunity_history` and
-  `activities` while each index builds.
 - **Per-person activity names** use the profile name, falling back to the email (the same as the owner pickers). On
   DEV the test accounts have no names, so their emails show. This is visible to administrators only, and only for
   Synergy staff, never clients' contacts.
@@ -284,12 +366,6 @@ Final full suite and build results are in §Commits.
   controlled dates.
 - **No DEV stage has enough history for a weighted figure**, as expected with fictional data. The eligible path is
   covered by the PGlite tests.
-- **Line endings.** The 071 fingerprint is taken with line endings normalised to LF. A Windows checkout
-  (`core.autocrlf=true` here) writes CRLF, which would otherwise make the runner refuse its own reviewed file. The
-  Phase 6 runner's 067–070 fingerprints hash the raw bytes, so they would fail the same way after a fresh Windows
-  checkout. That is noted here and not changed in Phase 7.
-- **The finance Reports page's CSV** (`/admin/reports`) still has no formula-injection protection. It was noted in the
-  plan (R11) and left unchanged, as instructed.
 - **`merge_organizations` limitation:** the previously documented limitation is unchanged; it is not touched by
   Phase 7.
 - **No antivirus scanning** is involved in Phase 7.

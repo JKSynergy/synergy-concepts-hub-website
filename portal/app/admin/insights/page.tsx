@@ -67,6 +67,8 @@ export default async function InsightsPage({
       </form>
       <p className="ux-muted" style={{ fontSize: 12.5, margin: "0 0 4px" }}>
         Period: <b>{f.periodLabel}</b> ({f.from} to {f.to}, Kampala). Custom dates apply when the period is set to custom.
+        {" "}Archived leads, activities, tenders and proposals are left out; opportunities cannot be archived and are
+        always counted.
       </p>
       {f.error ? <div className="ux-notice ux-notice--error" role="alert">{f.error} Showing the financial year to date instead.</div> : null}
       <nav aria-label="Sections" style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", fontSize: 13, margin: "10px 0 6px" }}>

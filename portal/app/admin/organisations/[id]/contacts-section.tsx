@@ -9,7 +9,7 @@ import { setContactArchived } from "@/lib/actions/organisations";
 import { CHANNELS, CONTACT_ROLES, labelOf } from "@/lib/organisations/vocab";
 import ContactForm, { type ContactValues } from "../contact-form";
 
-export type ContactRow = ContactValues & { archived_at: string | null; profile_id: string | null };
+export type ContactRow = ContactValues & { archived_at: string | null; profile_id: string | null; do_not_contact_at?: string | null };
 
 export default function ContactsSection({ orgId, contacts, canEdit }: { orgId: string; contacts: ContactRow[]; canEdit: boolean }) {
   const router = useRouter();
@@ -58,7 +58,7 @@ export default function ContactsSection({ orgId, contacts, canEdit }: { orgId: s
               <td>
                 <span className="ux-cell-main"><Link href={`/admin/contacts/${c.id}`}>{c.full_name}</Link></span>
                 <span className="ux-cell-sub">
-                  {[c.job_title, c.department, c.profile_id ? "Has a client account" : null].filter(Boolean).join(" · ") || "—"}
+                  {[c.do_not_contact_at ? "Do not contact" : null, c.job_title, c.department, c.profile_id ? "Has a client account" : null].filter(Boolean).join(" · ") || "—"}
                 </span>
               </td>
               <td data-label="Role">{labelOf(CONTACT_ROLES, c.contact_role)}</td>

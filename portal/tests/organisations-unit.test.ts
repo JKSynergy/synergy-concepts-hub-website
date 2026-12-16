@@ -10,6 +10,8 @@ import * as R from "../lib/security/roles.ts";
 
 const m051 = readFileSync("supabase/migrations/051_business_units.sql", "utf8");
 const m052 = readFileSync("supabase/migrations/052_organisations_and_contacts.sql", "utf8");
+// Migration 073 replaced the sector check (it added finance).
+const m073 = readFileSync("supabase/migrations/073_prospect_import.sql", "utf8");
 
 /** The values of `column IN (...)` in a CHECK constraint of migration 052. */
 function checkList(sql: string, column: string): string[] {
@@ -29,13 +31,14 @@ test("business units in code match migration 051 (codes, names, order)", () => {
   assert.equal(businessLabel("creative_hub"), "Creative Hub");
 });
 
-test("every vocabulary list matches its CHECK constraint in migration 052", () => {
+test("every vocabulary list matches its CHECK constraint in migration 052 (sector: 073)", () => {
   const pairs: [readonly { value: string }[], string][] = [
     [V.ORG_KINDS, "kind"], [V.SECTORS, "sector"], [V.LIFECYCLES, "lifecycle"], [V.RESEARCH_STATUSES, "research_status"],
     [V.LEAD_SOURCES, "lead_source"], [V.RELATIONSHIP_STATUSES, "relationship_status"], [V.CONTACT_ROLES, "contact_role"],
     [V.CHANNELS, "preferred_channel"], [V.CONSENT_BASES, "consent_basis"],
   ];
-  for (const [list, col] of pairs) assert.deepEqual(list.map((o) => o.value), checkList(m052, col), col);
+  for (const [list, col] of pairs) assert.deepEqual(list.map((o) => o.value), checkList(col === "sector" ? m073 : m052, col), col);
+  assert.ok(V.SECTORS.some((o) => o.value === "finance"), "finance sector (073)");
 });
 
 test("the target sectors from the business brief are all available", () => {

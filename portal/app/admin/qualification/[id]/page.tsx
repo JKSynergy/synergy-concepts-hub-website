@@ -11,10 +11,10 @@ import { FIT_BAND_LABELS, FIT_CRITERIA, FIT_RATING_LABELS, explainFit, type FitB
 import { formatDay, isOverdue, todayInKampala } from "@/lib/sales-leads/dates";
 import {
   BUDGET_STATUSES, DECISION_STATUSES, FIT_TONE, INFO_ORIGINS, LEAD_SOURCES, LEAD_STATUSES, QUALIFICATION_GAPS, STATUS_TONE,
-  TIMELINES, UNVERIFIED_ORIGINS, labelOf, reasonLabel,
+  PRIORITY_LABELS, TIMELINES, UNVERIFIED_ORIGINS, labelOf, reasonLabel,
 } from "@/lib/sales-leads/vocab";
 import {
-  ArchiveButton, BusinessesEditor, FitEditor, OrganisationLinker, SectionEditor, StatusChanger, VerifyButton, type LeadValues,
+  ArchiveButton, BusinessesEditor, FitEditor, OrganisationLinker, PrioritySelect, SectionEditor, StatusChanger, VerifyButton, type LeadValues,
 } from "./lead-editors";
 import ConvertDialog from "./convert-dialog";
 import OpportunitiesSection from "../../pipeline/opportunities-section";
@@ -287,9 +287,12 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
 
       <Section title="Lead and source" aside={edit("basics")}>
         <dl className="ux-dl">
+          <Row label="Priority" value={canEdit ? <PrioritySelect leadId={id} value={lead.priority ?? null} />
+            : lead.priority ? PRIORITY_LABELS[lead.priority] : "Not set"} />
           <Row label="Source" value={<>{labelOf(LEAD_SOURCES, lead.source)}{lead.source_detail ? ` · ${lead.source_detail}` : ""}</>} />
           <Row label="Information from" value={<>{labelOf(INFO_ORIGINS, lead.info_origin)}{lead.verified_at ? ` · checked by ${who(lead.verified_by)} on ${formatDay(lead.verified_at)}` : ""}</>} />
           <Row label="Recorded" value={`${fmtTime(lead.created_at)} by ${who(lead.created_by)}`} />
+          {lead.external_ref ? <Row label="Imported from" value={<code>{lead.external_ref}</code>} /> : null}
           {lead.qualified_at ? <Row label="Qualified" value={`${fmtTime(lead.qualified_at)} by ${who(lead.qualified_by)}`} /> : null}
         </dl>
       </Section>

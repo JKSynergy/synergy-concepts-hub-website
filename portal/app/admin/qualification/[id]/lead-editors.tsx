@@ -7,9 +7,10 @@ import { Dialog } from "@/components/ux/dialog";
 import { useFeedback } from "@/components/ux/feedback";
 import {
   linkSalesLeadOrganisation, saveSalesLead, setSalesLeadArchived, setSalesLeadBusinesses, setSalesLeadFit,
-  setSalesLeadStatus, verifySalesLeadInfo, type LeadActionResult, type OpenLead,
+  setSalesLeadPriority, setSalesLeadStatus, verifySalesLeadInfo, type LeadActionResult, type OpenLead,
 } from "@/lib/actions/sales-leads";
 import { businessLabel } from "@/lib/business-units";
+import { PRIORITY_LABELS } from "@/lib/sales-leads/vocab";
 import { FIT_BAND_LABELS, FIT_CRITERIA, FIT_OVERRIDES, FIT_RATINGS, FIT_RATING_LABELS, explainFit } from "@/lib/sales-leads/fit";
 import {
   BUDGET_STATUSES, CURRENCIES, DECISION_STATUSES, DISQUALIFY_REASONS, HOLD_REASONS, INFO_ORIGINS, LEAD_SOURCES,
@@ -385,6 +386,24 @@ export function StatusChanger({ leadId, status, gaps }: { leadId: string; status
 }
 
 // ── Verification and archive ─────────────────────────────────────────────────────
+
+/** Lead priority, 1 (low) to 5 (high) (migration 073). */
+export function PrioritySelect({ leadId, value }: { leadId: string; value: number | null }) {
+  const { busy, error, run } = useAction();
+  return (
+    <>
+      <select className="ux-input ux-select" style={{ maxWidth: 180 }} aria-label="Priority" disabled={busy} value={value ?? ""}
+        onChange={(e) => {
+          const v = e.target.value === "" ? null : Number(e.target.value);
+          run(() => setSalesLeadPriority(leadId, v), v === null ? "Priority cleared." : "Priority saved.");
+        }}>
+        <option value="">Not set</option>
+        {[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{PRIORITY_LABELS[n]}</option>)}
+      </select>
+      {error ? <span className="ux-notice--error" role="alert"> {error}</span> : null}
+    </>
+  );
+}
 
 export function VerifyButton({ leadId }: { leadId: string }) {
   const { busy, error, run } = useAction();

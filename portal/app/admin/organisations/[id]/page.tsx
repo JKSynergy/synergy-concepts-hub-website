@@ -7,6 +7,7 @@ import {
   DUPLICATE_REASONS, LEAD_SOURCES, LIFECYCLES, LIFECYCLE_TONE, ORG_KINDS, RESEARCH_STATUSES, RESEARCH_TONE, SECTORS, labelOf,
 } from "@/lib/organisations/vocab";
 import OrganisationActions from "./organisation-actions";
+import DoNotContactButton from "./do-not-contact";
 import BusinessesSection, { type BusinessRow } from "./businesses-section";
 import ContactsSection, { type ContactRow } from "./contacts-section";
 import ClientAccountsSection, { type Account } from "./client-accounts-section";
@@ -32,6 +33,9 @@ const AUDIT_LABELS: Record<string, string> = {
   "organization.business_removed": "Business relationship removed",
   "organization.merged": "Another record merged into this one",
   "organization.merged_away": "Merged into another organisation",
+  "external_ref.set": "Linked to the prospect list",
+  "do_not_contact.set": "Marked do not contact",
+  "do_not_contact.cleared": "Contact allowed again",
 };
 
 export default async function OrganisationPage({ params }: { params: Promise<{ id: string }> }) {
@@ -51,7 +55,7 @@ export default async function OrganisationPage({ params }: { params: Promise<{ i
     supabase.from("organization_businesses").select("business_code, relationship_status, account_owner_id, notes").eq("organization_id", id),
     supabase
       .from("organization_contacts")
-      .select("id, organization_id, full_name, job_title, department, phone, email, contact_role, preferred_channel, notes, source, consent_basis, archived_at, profile_id")
+      .select("id, organization_id, full_name, job_title, department, phone, email, contact_role, preferred_channel, notes, source, consent_basis, archived_at, profile_id, do_not_contact_at")
       .eq("organization_id", id)
       .order("full_name"),
     supabase.from("profiles").select("id, full_name, company_name, email, archived_at").eq("organization_id", id).eq("role", "client"),
@@ -129,19 +133,34 @@ export default async function OrganisationPage({ params }: { params: Promise<{ i
             {" "}
             <StatusMark tone={RESEARCH_TONE[org.research_status] ?? "neutral"}>{labelOf(RESEARCH_STATUSES, org.research_status)}</StatusMark>
             {archived && !merged ? <> <StatusMark tone="warning">Archived</StatusMark></> : null}
+            {org.do_not_contact_at ? <> <StatusMark tone="danger">Do not contact</StatusMark></> : null}
           </>
         }
         actions={
-          <OrganisationActions
-            org={values} people={people} isAdmin={isAdmin} archived={archived} merged={merged}
-            targets={targets as { id: string; name: string; district: string | null }[]}
-          />
+          <>
+            <OrganisationActions
+              org={values} people={people} isAdmin={isAdmin} archived={archived} merged={merged}
+              targets={targets as { id: string; name: string; district: string | null }[]}
+            />
+            {canEdit && !org.do_not_contact_at ? (
+              <DoNotContactButton kind="organization" id={id} name={org.name} marked={false} isAdmin={isAdmin} />
+            ) : null}
+          </>
         }
       />
 
       {merged && mergedInto ? (
         <div className="ux-notice">
           This record was merged into <Link href={`/admin/organisations/${mergedInto.id}`}>{mergedInto.name}</Link>. It is kept for history only.
+        </div>
+      ) : null}
+      {org.do_not_contact_at ? (
+        <div className="ux-notice ux-notice--error" role="status" style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+          <span>
+            <b>Do not contact.</b> {org.do_not_contact_reason} · marked {fmtDate(org.do_not_contact_at)}
+            {org.do_not_contact_by ? ` by ${peopleName.get(org.do_not_contact_by) ?? "a former team member"}` : ""}.
+          </span>
+          {canEdit ? <DoNotContactButton kind="organization" id={id} name={org.name} marked isAdmin={isAdmin} small /> : null}
         </div>
       ) : null}
       {duplicates.length > 0 ? (
@@ -184,6 +203,7 @@ export default async function OrganisationPage({ params }: { params: Promise<{ i
           <Row label="Owner at Synergy" value={org.owner_id ? peopleName.get(org.owner_id) ?? "Former team member" : null} />
           <Row label="Description" value={org.description ? <span style={{ whiteSpace: "pre-line" }}>{org.description}</span> : null} />
           <Row label="Potential needs" value={org.potential_needs ? <span style={{ whiteSpace: "pre-line" }}>{org.potential_needs}</span> : null} />
+          {org.external_ref ? <Row label="Imported from" value={<code>{org.external_ref}</code>} /> : null}
           <Row label="Added" value={fmtDate(org.created_at)} />
         </dl>
       </Section>

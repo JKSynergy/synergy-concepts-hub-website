@@ -256,3 +256,23 @@ export async function createOrganisationFromClients(
   revalidatePath("/admin/clients");
   return { success: true, id: data as string };
 }
+
+// ── Do not contact (migration 073) ────────────────────────────────────────────
+
+/**
+ * Staff can mark an organisation or contact "do not contact" (with a reason); only an
+ * administrator can allow contact again (also with a reason). The database checks both again.
+ */
+export async function setDoNotContact(
+  kind: "organization" | "contact", id: string, on: boolean, reason: string, orgId?: string,
+): Promise<OrgActionResult> {
+  const c = on ? await staffCaller() : await adminCaller();
+  if (!c) return on ? FORBIDDEN : ADMIN_ONLY;
+  if ((kind !== "organization" && kind !== "contact") || !isUuid(id)) return { error: "Record not found." };
+  const why = (reason ?? "").trim().slice(0, 500);
+  if (why.length < 5) return { error: "Give the reason (at least 5 characters)." };
+  const { error } = await c.supabase.rpc("set_do_not_contact", { p_kind: kind, p_id: id, p_on: on, p_reason: why });
+  if (error) return { error: safeError(error, "The record could not be updated.") };
+  refreshOrg(kind === "organization" ? id : orgId && isUuid(orgId) ? orgId : undefined);
+  return { success: true };
+}

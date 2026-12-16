@@ -258,3 +258,19 @@ export async function setSalesLeadArchived(id: string, archive: boolean): Promis
   refresh(id);
   return { success: true };
 }
+
+// ── Priority (migration 073) ──────────────────────────────────────────────────
+
+/** 1 (low) to 5 (high), or null to clear. */
+export async function setSalesLeadPriority(id: string, priority: number | null): Promise<LeadActionResult> {
+  const c = await staffCaller();
+  if (!c) return FORBIDDEN;
+  if (!isUuid(id)) return NOT_FOUND;
+  if (priority !== null && !(Number.isInteger(priority) && priority >= 1 && priority <= 5)) {
+    return { error: "Priority runs from 1 (low) to 5 (high)." };
+  }
+  const { error } = await c.supabase.rpc("set_sales_lead_priority", { p_id: id, p_priority: priority });
+  if (error) return { error: safeError(error, "The lead could not be updated.") };
+  refresh(id);
+  return { success: true };
+}

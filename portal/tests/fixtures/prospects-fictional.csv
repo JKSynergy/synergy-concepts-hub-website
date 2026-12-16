@@ -1,0 +1,7 @@
+prospect_id,organisation_name,sector,sub_type,size_indicator,location_area,city,website,facebook_url,instagram_url,tiktok_url,linkedin_url,x_url,youtube_url,public_email,public_phone,contact_page_url,website_quality,social_activity,video_use,online_presence_observations,fit_services,lead_brand,pitch_angle,priority,status,next_action,notes,sources,date_checked,group_with
+SCH-HOT-901,Test Lakeside Hotel (fictional),Hotels & hospitality,Conference hotel,120 rooms,Test Road,Kampala,https://lakeside-hotel.example.test/,https://www.facebook.com/test-lakeside,,,,,,info@lakeside-hotel.example.test; bookings@lakeside-hotel.example.test,"+256 700 000 001, +256 700 000 002",,Dated,Some,Little/None,Fictional: no video on the site.,Website & systems; Photo & video,Synergy Concepts Hub,"Fictional pitch, ""quoted"" text, with commas.",5,New,,,,2026-12-15,
+SCH-HOT-902,Test Hill Resort (fictional),Hotels & hospitality,,,,,hill-resort.example.test,,,,,,,hello@hill-resort.example.test,,,,,,,,Synergy Capture Films,,3,New,,,,,
+SCH-HOT-903,Test Hill Resort Annex (fictional),Hotels & hospitality,,,,,,,,,,,,,,,,,,,,Synergy Capture Films,,3,New,,,,,SCH-HOT-902
+SCH-HLT-901,Test Clinic (fictional),Hospitals & health,,,,,not a site,,,,,,,clinic@clinic.example.test,,,,,,,,Synergy Creative Hub,,4,New,,,,,
+SCH-SAC-901,Test Savings SACCO (fictional),SACCOs & microfinance,,,,,,,,,,,,,,,,,,,,Synergy Concepts Hub,,2,New,,,,,
+BAD-1,Not an SCH row,Schools,,,,,,,,,,,,,,,,,,,,,,,,,,,,

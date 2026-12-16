@@ -25,3 +25,6 @@ scratch/
 nul
 
 .env*.local
+
+# Prospect import: local data files (real business data; never committed; the repository is public)
+/prospect-import-data

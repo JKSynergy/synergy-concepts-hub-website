@@ -120,3 +120,6 @@ export function labelOf(list: readonly { value: string; label: string }[], v: st
 export function reasonLabel(v: string | null | undefined): string {
   return labelOf([...HOLD_REASONS, ...DISQUALIFY_REASONS], v);
 }
+
+/** Lead priority (migration 073): 1 (low) to 5 (high). */
+export const PRIORITY_LABELS: Record<number, string> = { 1: "1 · Low", 2: "2", 3: "3 · Medium", 4: "4", 5: "5 · High" };

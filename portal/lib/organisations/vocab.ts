@@ -21,6 +21,7 @@ export const SECTORS = opts([
   { value: "media", label: "Media and entertainment" },
   { value: "retail", label: "Retail and consumer" },
   { value: "manufacturing", label: "Manufacturing and industry" },
+  { value: "finance", label: "SACCOs, banks and finance" },
   { value: "other", label: "Other" },
 ] as const);
 

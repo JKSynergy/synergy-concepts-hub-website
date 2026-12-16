@@ -1,0 +1,6 @@
+prospect_id,contacted_email,message_id,thread_id,sent_at,subject,bounce_message_id,bounced_at
+SCH-HOT-901,info@lakeside-hotel.example.test,fict-msg-01,fict-thr-01,2026-12-15T09:10:00+03:00,A short film for your hotel (fictional),,
+SCH-HOT-902,hello@hill-resort.example.test,fict-msg-02,fict-thr-02,2026-12-15T09:20:00+03:00,Video for your resort (fictional),,
+SCH-HOT-903,annex@hill-resort.example.test,fict-msg-03,fict-thr-03,2026-12-16T10:00:00+03:00,Video for the annex (fictional),,
+SCH-HLT-901,clinic@clinic.example.test,fict-msg-04,fict-thr-04,2026-12-16T11:00:00+03:00,Patient videos (fictional),fict-bounce-04,2026-12-16T11:01:00+03:00
+SCH-XXX-999,someone@nowhere.example.test,fict-msg-05,fict-thr-05,2026-12-16T12:00:00+03:00,Not in the sheet (fictional),,

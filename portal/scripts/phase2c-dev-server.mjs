@@ -31,6 +31,9 @@ export const SAFE_OVERRIDES = Object.freeze({
   DELIVERY_ZIP_URL: "",             // "Download all" says "not set up"
   DELIVERY_ZIP_SECRET: "",
   GOOGLE_REVIEW_URL: "",            // no review requests from DEV
+  OUTREACH_EVENTS_SECRET: "",       // /api/integrations/outreach-events fails closed (503) under the launcher
+  OUTREACH_INTEGRATION_EMAIL: "",
+  OUTREACH_INTEGRATION_PASSWORD: "",
   NEXT_TELEMETRY_DISABLED: "1",
 });
 

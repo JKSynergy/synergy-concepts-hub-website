@@ -292,4 +292,4 @@ existing display, not part of Phase 6.
 | `03a0bc3` | vocabulary, validation, totals preview and server actions |
 | `c91eb8c` | pages, PDF route, pipeline wiring and the guarded DEV runner |
 | `018fddf` | the owner's answers to Q1–Q7 |
-| WALKTHROUGH_COMMIT | walkthrough fixes (version heading, R22 booking quotations) and this record |
+| `c24e5c5` | walkthrough fixes (version heading, R22 booking quotations) and this record |

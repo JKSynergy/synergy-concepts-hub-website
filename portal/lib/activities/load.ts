@@ -8,7 +8,7 @@ import { dueState, formatDue, formatMoment } from "./dates.ts";
 type Supa = Awaited<ReturnType<typeof createClient>>;
 export type Person = { id: string; name: string };
 
-export type LinkRef = { kind: "contact" | "lead" | "opportunity"; id: string; label: string; href: string; removed?: boolean };
+export type LinkRef = { kind: "contact" | "lead" | "opportunity" | "tender"; id: string; label: string; href: string; removed?: boolean };
 
 export type ActivityRow = {
   id: string;
@@ -84,22 +84,25 @@ async function resolve(
   const orgIds = [...new Set(list.map((a) => a.organization_id).filter(Boolean))] as string[];
   const [{ data: orgs }, { data: linkRows }] = await Promise.all([
     orgIds.length ? supabase.from("organizations").select("id, name").in("id", orgIds) : Promise.resolve({ data: [] as { id: string; name: string }[] }),
-    supabase.from("activity_links").select("activity_id, contact_id, sales_lead_id, opportunity_id").in("activity_id", ids).is("removed_at", null),
+    supabase.from("activity_links").select("activity_id, contact_id, sales_lead_id, opportunity_id, tender_id").in("activity_id", ids).is("removed_at", null),
   ]);
   const links = linkRows ?? [];
   const contactIds = [...new Set(links.map((l) => l.contact_id).filter(Boolean))] as string[];
   const leadIds = [...new Set(links.map((l) => l.sales_lead_id).filter(Boolean))] as string[];
   const oppIds = [...new Set(links.map((l) => l.opportunity_id).filter(Boolean))] as string[];
+  const tenderIds = [...new Set(links.map((l) => l.tender_id).filter(Boolean))] as string[];
   const empty = Promise.resolve({ data: [] as Record<string, string>[] });
-  const [{ data: contacts }, { data: leads }, { data: opps }] = await Promise.all([
+  const [{ data: contacts }, { data: leads }, { data: opps }, { data: tenders }] = await Promise.all([
     contactIds.length ? supabase.from("organization_contacts").select("id, full_name").in("id", contactIds) : empty,
     leadIds.length ? supabase.from("sales_leads").select("id, reference, title").in("id", leadIds) : empty,
     oppIds.length ? supabase.from("opportunities").select("id, reference, title").in("id", oppIds) : empty,
+    tenderIds.length ? supabase.from("tenders").select("id, reference, title").in("id", tenderIds) : empty,
   ]);
   const orgName = new Map((orgs ?? []).map((o) => [o.id, o.name as string]));
   const contactName = new Map((contacts ?? []).map((c) => [c.id, c.full_name as string]));
   const leadName = new Map((leads ?? []).map((l) => [l.id, `${l.reference} · ${l.title}`]));
   const oppName = new Map((opps ?? []).map((o) => [o.id, `${o.reference} · ${o.title}`]));
+  const tenderName = new Map((tenders ?? []).map((t) => [t.id, `${t.reference} · ${t.title}`]));
   const personName = new Map(people.map((p) => [p.id, p.name]));
   const linksBy = new Map<string, LinkRef[]>();
   for (const l of links) {
@@ -109,7 +112,9 @@ async function resolve(
         ? { kind: "lead", id: l.sales_lead_id, label: leadName.get(l.sales_lead_id) ?? "Lead", href: `/admin/qualification/${l.sales_lead_id}` }
         : l.opportunity_id
           ? { kind: "opportunity", id: l.opportunity_id, label: oppName.get(l.opportunity_id) ?? "Opportunity", href: `/admin/pipeline/${l.opportunity_id}` }
-          : null;
+          : l.tender_id
+            ? { kind: "tender", id: l.tender_id, label: tenderName.get(l.tender_id) ?? "Tender", href: `/admin/tenders/${l.tender_id}` }
+            : null;
     if (ref) linksBy.set(l.activity_id, [...(linksBy.get(l.activity_id) ?? []), ref]);
   }
   const who = (id: string | null) => (id ? personName.get(id) ?? "A former team member" : "System");
@@ -123,7 +128,7 @@ async function resolve(
   }));
 }
 
-export type TimelineKind = "organization" | "contact" | "sales_lead" | "opportunity";
+export type TimelineKind = "organization" | "contact" | "sales_lead" | "opportunity" | "tender";
 
 /** Every activity about a record (no duplicates), newest first, archived excluded. */
 export async function loadTimeline(supabase: Supa, people: Person[], kind: TimelineKind, id: string): Promise<ActivityRow[]> {
@@ -167,7 +172,7 @@ export type Summary = SummaryRow & {
  * returns the ids; the due time and the last subject are read from `activities` (RLS-checked)
  * so a timed follow-up turns overdue at its time, not at the end of the day.
  */
-export async function loadSummaries(supabase: Supa, kind: "opportunity" | "sales_lead", ids: string[]): Promise<Map<string, Summary>> {
+export async function loadSummaries(supabase: Supa, kind: "opportunity" | "sales_lead" | "tender", ids: string[]): Promise<Map<string, Summary>> {
   if (ids.length === 0) return new Map();
   const { data } = await supabase.rpc("activity_summaries", { p_kind: kind, p_ids: ids.slice(0, 2000) });
   const rows = (data ?? []) as SummaryRow[];
@@ -210,6 +215,8 @@ export type PickerData = {
   contacts: { id: string; label: string; organization_id: string }[];
   leads: { id: string; label: string; organization_id: string | null }[];
   opportunities: { id: string; label: string; organization_id: string; business: string }[];
+  /** Open, non-archived tenders (Phase 5); an activity may link only to its organisation's tenders. */
+  tenders: { id: string; label: string; organization_id: string }[];
 };
 
 export async function loadPickers(supabase: Supa, organisationId?: string | null): Promise<PickerData> {
@@ -217,17 +224,21 @@ export async function loadPickers(supabase: Supa, organisationId?: string | null
   let contactQ = supabase.from("organization_contacts").select("id, full_name, job_title, organization_id").is("archived_at", null).order("full_name").limit(3000);
   let leadQ = supabase.from("sales_leads").select("id, reference, title, organization_id").is("archived_at", null).order("created_at", { ascending: false }).limit(2000);
   let oppQ = supabase.from("opportunities").select("id, reference, title, organization_id, business").order("created_at", { ascending: false }).limit(2000);
+  let tenderQ = supabase.from("tenders").select("id, reference, title, organization_id").is("archived_at", null).order("created_at", { ascending: false }).limit(2000);
   if (organisationId) {
     orgQ = orgQ.eq("id", organisationId);
     contactQ = contactQ.eq("organization_id", organisationId);
     leadQ = leadQ.eq("organization_id", organisationId);
     oppQ = oppQ.eq("organization_id", organisationId);
+    tenderQ = tenderQ.eq("organization_id", organisationId);
   }
-  const [{ data: orgs }, { data: contacts }, { data: leads }, { data: opps }] = await Promise.all([orgQ, contactQ, leadQ, oppQ]);
+  const [{ data: orgs }, { data: contacts }, { data: leads }, { data: opps }, { data: tenders }] =
+    await Promise.all([orgQ, contactQ, leadQ, oppQ, tenderQ]);
   return {
     organisations: (orgs ?? []).map((o) => ({ id: o.id, name: o.name })),
     contacts: (contacts ?? []).map((c) => ({ id: c.id, label: c.job_title ? `${c.full_name}, ${c.job_title}` : c.full_name, organization_id: c.organization_id })),
     leads: (leads ?? []).map((l) => ({ id: l.id, label: `${l.reference} · ${l.title}`, organization_id: l.organization_id })),
     opportunities: (opps ?? []).map((o) => ({ id: o.id, label: `${o.reference} · ${o.title}`, organization_id: o.organization_id, business: o.business })),
+    tenders: (tenders ?? []).map((t) => ({ id: t.id, label: `${t.reference} · ${t.title}`, organization_id: t.organization_id })),
   };
 }

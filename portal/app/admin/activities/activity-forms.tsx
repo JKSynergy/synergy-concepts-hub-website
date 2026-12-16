@@ -143,6 +143,7 @@ export type Preset = {
   contacts?: string[];
   leads?: string[];
   opportunities?: string[];
+  tenders?: string[];
   business?: string | null;
 };
 
@@ -170,6 +171,7 @@ export function NewActivityButton({
     contacts: org ? pickers.contacts.filter((c) => c.organization_id === org) : [],
     leads: pickers.leads.filter((l) => (org ? l.organization_id === org : !l.organization_id || (preset.leads ?? []).includes(l.id))),
     opportunities: org ? pickers.opportunities.filter((o) => o.organization_id === org) : [],
+    tenders: org ? (pickers.tenders ?? []).filter((t) => t.organization_id === org) : [],
   }), [org, pickers, preset.leads]);
   const nextOptions = [
     ...options.opportunities.map((o) => ({ v: `opportunity:${o.id}`, l: `Opportunity ${o.label}` })),
@@ -222,6 +224,7 @@ export function NewActivityButton({
       <LinkChecklist title="Contacts" name="contacts" options={options.contacts} selected={preset.contacts ?? []} />
       <LinkChecklist title="Leads" name="leads" options={options.leads} selected={preset.leads ?? []} />
       <LinkChecklist title="Opportunities" name="opportunities" options={options.opportunities} selected={preset.opportunities ?? []} />
+      <LinkChecklist title="Tenders" name="tenders" options={options.tenders} selected={preset.tenders ?? []} />
       {planned ? (
         <>
           <DueFields />
@@ -278,7 +281,7 @@ export type ActivityLite = {
   id: string; reference: string; kind: string; status: string; subject: string; details: string | null;
   priority: string; direction: string | null; business: string | null; outcome: string | null; occurred_at: string | null;
   due_on: string | null; due_time: string | null; owner_id: string;
-  links: { kind: string; id: string }[];
+  links: { kind: string; id: string; label?: string }[];
 };
 
 export function CompleteButton({ a, nextOptions = [] }: { a: ActivityLite; nextOptions?: { v: string; l: string }[] }) {
@@ -454,6 +457,9 @@ export function LinksButton({ a, pickers }: { a: ActivityLite; pickers: PickerDa
   const [open, setOpen] = useState(false);
   const { busy, error, run } = useAction();
   const sel = (k: string) => a.links.filter((l) => l.kind === k).map((l) => l.id);
+  // Keep a linked tender selectable even when the picker leaves it out, so saving never drops it silently.
+  const tenders = [...(pickers.tenders ?? [])];
+  for (const l of a.links) if (l.kind === "tender" && !tenders.some((t) => t.id === l.id)) tenders.push({ id: l.id, label: l.label ?? "Linked tender", organization_id: "" });
   return (
     <FormDialog title={`Linked records for ${a.reference}`} trigger="Change links" triggerClass="ux-textbtn" open={open} setOpen={setOpen}
       busy={busy} error={error} intro="Only records of the activity's organisation can be linked. Removed links stay on record in the history."
@@ -461,7 +467,8 @@ export function LinksButton({ a, pickers }: { a: ActivityLite; pickers: PickerDa
       <LinkChecklist title="Contacts" name="contacts" options={pickers.contacts} selected={sel("contact")} />
       <LinkChecklist title="Leads" name="leads" options={pickers.leads} selected={sel("lead")} />
       <LinkChecklist title="Opportunities" name="opportunities" options={pickers.opportunities} selected={sel("opportunity")} />
-      {pickers.contacts.length + pickers.leads.length + pickers.opportunities.length === 0
+      <LinkChecklist title="Tenders" name="tenders" options={tenders} selected={sel("tender")} />
+      {pickers.contacts.length + pickers.leads.length + pickers.opportunities.length + tenders.length === 0
         ? <p className="ux-muted ux-full" style={{ margin: 0 }}>There is nothing else to link for this organisation.</p> : null}
     </FormDialog>
   );

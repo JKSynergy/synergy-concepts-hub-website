@@ -14,7 +14,7 @@ import {
   type ActivityLite,
 } from "../activity-forms";
 
-const LINK_WORD: Record<string, string> = { contact: "contact", sales_lead: "lead", opportunity: "opportunity" };
+const LINK_WORD: Record<string, string> = { contact: "contact", sales_lead: "lead", opportunity: "opportunity", tender: "tender" };
 const FIELD_WORD: Record<string, string> = {
   subject: "subject", details: "details", direction: "direction", business: "business", priority: "priority",
   starts_at: "start", ends_at: "end", organization_id: "organisation", outcome: "outcome", occurred_at: "when it happened",
@@ -47,9 +47,9 @@ export default async function ActivityPage({ params }: { params: Promise<{ id: s
   const lite: ActivityLite = {
     id: a.id, reference: a.reference, kind: a.kind, status: a.status, subject: a.subject, details: a.details, priority: a.priority,
     direction: a.direction, business: a.business, outcome: a.outcome, occurred_at: a.occurred_at, due_on: a.due_on, due_time: a.due_time,
-    owner_id: a.owner_id, links: a.links.map((l) => ({ kind: l.kind, id: l.id })),
+    owner_id: a.owner_id, links: a.links.map((l) => ({ kind: l.kind, id: l.id, label: l.label })),
   };
-  const nextOptions = a.links.filter((l) => l.kind !== "contact").map((l) => ({
+  const nextOptions = a.links.filter((l) => l.kind === "lead" || l.kind === "opportunity").map((l) => ({
     v: `${l.kind === "lead" ? "sales_lead" : "opportunity"}:${l.id}`, l: `${l.kind === "lead" ? "Lead" : "Opportunity"} ${l.label}`,
   }));
   const linkName = (kind: string | null, lid: string | null) => {

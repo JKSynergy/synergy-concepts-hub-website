@@ -1,0 +1,30 @@
+-- Reverses 068_proposal_functions.sql: drops the proposal functions only. No
+-- data is touched. Apply after down/069 and before down/067.
+BEGIN;
+DROP FUNCTION IF EXISTS public.proposal_attention_count();
+DROP FUNCTION IF EXISTS public.record_proposal_download(UUID, INTEGER);
+DROP FUNCTION IF EXISTS public.restore_proposal(UUID, TEXT);
+DROP FUNCTION IF EXISTS public.archive_proposal(UUID, TEXT);
+DROP FUNCTION IF EXISTS public.assign_proposal_owner(UUID, UUID, TEXT);
+DROP FUNCTION IF EXISTS public.withdraw_proposal(UUID, TEXT, TEXT);
+DROP FUNCTION IF EXISTS public.record_proposal_response(UUID, JSONB);
+DROP FUNCTION IF EXISTS public.revise_proposal(UUID, TEXT);
+DROP FUNCTION IF EXISTS public.record_proposal_sent(UUID, JSONB);
+DROP FUNCTION IF EXISTS public.approve_proposal(UUID, TEXT);
+DROP FUNCTION IF EXISTS public.return_proposal(UUID, TEXT);
+DROP FUNCTION IF EXISTS public.submit_proposal(UUID, TEXT);
+DROP FUNCTION IF EXISTS public.copy_package_into_proposal(UUID, UUID);
+DROP FUNCTION IF EXISTS public.replace_proposal_items(UUID, JSONB);
+DROP FUNCTION IF EXISTS public.save_proposal(UUID, JSONB);
+DROP FUNCTION IF EXISTS public.create_proposal(JSONB);
+DROP FUNCTION IF EXISTS public.proposal_write_items(UUID, JSONB);
+DROP FUNCTION IF EXISTS public.proposal_assert_ready(UUID);
+DROP FUNCTION IF EXISTS public.proposal_compute_totals(UUID);
+DROP FUNCTION IF EXISTS public.proposal_version_row(UUID, INTEGER);
+DROP FUNCTION IF EXISTS public.proposal_assert_status(public.proposals, TEXT[], TEXT);
+DROP FUNCTION IF EXISTS public.proposal_assert_editor(public.proposals);
+DROP FUNCTION IF EXISTS public.proposal_is_editor(public.proposals);
+DROP FUNCTION IF EXISTS public.proposal_today();
+DROP FUNCTION IF EXISTS public.proposal_set_note(TEXT);
+DROP FUNCTION IF EXISTS public.proposal_lock(UUID);
+COMMIT;

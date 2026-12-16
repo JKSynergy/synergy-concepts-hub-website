@@ -139,6 +139,14 @@ export async function createDb({ upTo } = {}) {
         public.tender_documents TO authenticated, service_role;
     `);
   }
+  if (!upTo || upTo >= "067_proposals.sql") {
+    await db.exec(`
+      REVOKE ALL ON public.proposals, public.proposal_versions, public.proposal_items, public.proposal_history
+        FROM PUBLIC, anon, authenticated, service_role;
+      GRANT SELECT ON public.proposals, public.proposal_versions, public.proposal_items, public.proposal_history
+        TO authenticated, service_role;
+    `);
+  }
   if (!upTo || upTo >= "056_enquiry_safeguards.sql") {
     await db.exec("REVOKE DELETE, TRUNCATE ON public.leads FROM authenticated, anon;");
   }

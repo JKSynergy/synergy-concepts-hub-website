@@ -1,5 +1,8 @@
 # Client Acquisition: Phase 7, Business Development Reporting
 
+**Status: accepted by the owner, 16 Dec 2026** (after the review follow-up below). Accepted on the branch only:
+not pushed, merged or deployed, and migration 071 is not applied to production.
+
 Branch `portal/client-acquisition-phase-7`, built on the approved plan commit `942d51e`
 (`CLIENT-ACQUISITION-PHASE-7-PLAN.md`: R1–R18 approved with the R6 refinement; Q1–Q7 decided). The base is Phase 6's
 `c387ec7`. DEV only (`outuocpsotiozkpyksex`). **Production was not accessed or modified. Nothing was pushed, merged
@@ -379,4 +382,10 @@ See `docs/KNOWN-ISSUE-FINANCE-REPORTS-CSV.md`. Phase 7 does not change the finan
 
 ## Commits
 
-See the final report for hashes; nothing was pushed, merged or deployed.
+- `942d51e` docs(client-acquisition): approve Phase 7 reporting plan
+- `0e77524` feat(portal): Phase 7 business development reporting
+- `fc46f40` docs(portal): Phase 7 implementation record
+- `dbb647f` fix(portal): Phase 7 owner review follow-up
+- this commit: records the owner's acceptance
+
+Nothing was pushed, merged or deployed.

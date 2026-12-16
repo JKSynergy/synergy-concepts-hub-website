@@ -9,7 +9,7 @@ import { loadSummaries } from "@/lib/activities/load";
 import {
   BANDS, CRITERIA, CRITERION_LABELS, HISTORY_LABELS, NO_BID_VALUE_TYPES, PRE_SUBMISSION, RATING_LABELS, TERMINAL, documentCategoryLabel,
   isKnockout, libraryTypeLabel, methodLabel, reasonLabel, recommendationLabel, requirementCategoryLabel, requirementStatusLabel,
-  sourceLabel, statusLabel, teamRoleLabel, typeLabel, valueBasisLabel, winFactorLabel, type Band,
+  sourceLabel, statusLabel, statusTone, teamRoleLabel, typeLabel, valueBasisLabel, winFactorLabel, type Band,
 } from "@/lib/tenders/vocab";
 import { closesState, deadlineState, expiryState, formatDay, formatMoment, suggestFollowUps, todayInKampala } from "@/lib/tenders/dates";
 import { assessmentGaps, readiness } from "@/lib/tenders/assessment";
@@ -17,7 +17,6 @@ import { formatMoney } from "@/lib/tenders/values";
 import ActivitySection from "../../activities/activity-section";
 import { NextFollowUpLine } from "../../activities/timeline";
 import { RelationshipPrompt } from "../../pipeline/opportunity-editors";
-import { STATUS_TONE } from "../tenders-table";
 import {
   AddLinkButton, ApproveButton, ArchiveButton, ArchiveDocumentButton, AssessmentEditor, AttachLibraryButton, BusinessesEditor,
   DecideButton, DetailsEditor, DownloadButton, MoveButton, OutcomeButton, OwnerEditor, PlanFollowUpsButton, RecommendButton,
@@ -43,11 +42,11 @@ export default async function TenderPage({ params }: { params: Promise<{ id: str
     supabase.from("tender_team").select("profile_id, team_role").eq("tender_id", id).is("removed_at", null),
     supabase.from("tender_assessment_items").select("criterion, rating, note, rated_by, rated_at").eq("tender_id", id),
     supabase.from("tender_requirements").select("*").eq("tender_id", id).is("removed_at", null).order("position").order("created_at"),
-    supabase.from("tender_documents").select("*").eq("tender_id", id).order("created_at"),
+    supabase.from("tender_documents").select("*").eq("tender_id", id).order("uploaded_at"),
     supabase.from("tender_history").select("*").eq("tender_id", id).order("created_at", { ascending: false }).limit(200),
     supabase.from("sales_leads").select("id, reference, title").eq("organization_id", t.organization_id).order("created_at", { ascending: false }).limit(200),
     supabase.from("opportunities").select("id, reference, title").eq("organization_id", t.organization_id).order("created_at", { ascending: false }).limit(200),
-    supabase.from("company_documents").select("id, doc_type, title, business, expires_on, version_no, version_of, superseded_at, archived_at, storage_path, original_name, mime_type, size_bytes").order("created_at"),
+    supabase.from("company_documents").select("id, doc_type, title, business, expires_on, version_no, version_of, superseded_at, archived_at, storage_path, original_name, mime_type, size_bytes").order("uploaded_at"),
     supabase.rpc("tender_summaries", { p_ids: [id] }),
   ]);
 
@@ -77,7 +76,7 @@ export default async function TenderPage({ params }: { params: Promise<{ id: str
   const gaps = assessmentGaps((items ?? []) as { criterion: string; rating: string; note: string | null }[], t.recommendation);
   const followUp = (await loadSummaries(supabase, "tender", [id])).get(id);
   const suggestions = suggestFollowUps(t, now);
-  const { data: rel } = t.status === "awarded" && lead
+  const { data: rel } = t.status === "awarded" && lead && isAdmin
     ? await supabase.from("organization_businesses").select("relationship_status, account_owner_id, notes").eq("organization_id", t.organization_id).eq("business_code", lead).maybeSingle()
     : { data: null };
   const values: TenderValues = t as TenderValues;
@@ -92,7 +91,7 @@ export default async function TenderPage({ params }: { params: Promise<{ id: str
         title={t.title}
         description={
           <span className="ux-marks">
-            <StatusMark tone={STATUS_TONE(t.status)}>{statusLabel(t.status)}</StatusMark>
+            <StatusMark tone={statusTone(t.status)}>{statusLabel(t.status)}</StatusMark>
             {t.status_reason ? <span>{reasonLabel(t.status, t.status_reason)}</span> : null}
             {t.archived_at ? <StatusMark tone="neutral">Archived</StatusMark> : null}
             {deadline ? <span className={deadline.tone === "passed" || deadline.tone === "today" ? "ux-overdue" : "ux-muted"}>{deadline.text}</span> : null}
@@ -121,14 +120,15 @@ export default async function TenderPage({ params }: { params: Promise<{ id: str
       {!editor && open ? <div className="ux-notice">You can read this tender. Only its owner, its team or an administrator can change it.</div> : null}
       {t.status === "decision_pending" && !isAdmin ? <div className="ux-notice">Awaiting an administrator's bid decision.</div> : null}
       {t.status === "internal_review" && !isAdmin ? <div className="ux-notice">Awaiting an administrator's approval to submit.</div> : null}
-      {t.status === "awarded" && lead && org ? (
+      {/* Plan §6.2 / T21 / Q5: on award an administrator is prompted; nothing changes unless they choose to. */}
+      {t.status === "awarded" && lead && org && isAdmin ? (
         <RelationshipPrompt orgId={org.id} orgName={org.name} business={lead}
           current={rel?.relationship_status ?? null} accountOwnerId={rel?.account_owner_id ?? null} notes={rel?.notes ?? null} />
       ) : null}
       {t.status === "awarded" ? (
         <div className="ux-notice">
           {t.tender_type === "supplier_registration" ? `Registered supplier${t.registration_valid_until ? ` until ${formatDay(t.registration_valid_until)}` : ""}. ` : "Awarded. "}
-          Nothing was created automatically: no client account, project, invoice, agreement or relationship change. An administrator decides on the relationship above.
+          Nothing was created automatically: no client account, project, invoice, agreement or relationship change. {isAdmin ? "You decide on the relationship above." : "An administrator decides whether to record the relationship."}
         </div>
       ) : null}
       {s?.expiring_attachments ? <div className="ux-notice ux-overdue">{s.expiring_attachments} attached company document(s) expire before the submission deadline.</div> : null}
@@ -256,7 +256,7 @@ export default async function TenderPage({ params }: { params: Promise<{ id: str
                       {d.requirement_id ? ` · ${reqLabel.get(d.requirement_id) ?? "requirement"}` : ""}
                       {lib ? ` · company document v${lib.version_no}${exp && exp.tone !== "ok" ? ` · ${exp.text}` : ""}` : ""}
                       {d.original_name ? ` · ${d.original_name}` : ""}{d.size_bytes ? ` · ${sizeText(Number(d.size_bytes))}` : ""}
-                      {` · ${who(d.uploaded_by ?? null)}, ${formatMoment(d.created_at)}`}
+                      {` · ${who(d.uploaded_by ?? null)}, ${formatMoment(d.uploaded_at)}`}
                       {d.sha256 ? ` · SHA-256 ${String(d.sha256).slice(0, 12)}…` : ""}
                     </small>
                   </span>
@@ -366,8 +366,15 @@ function historyText(h: H, who: (id: string | null) => string): ReactNode {
       return <>{label}{nv.self_approved ? <> <StatusMark tone="warning">Self-approved</StatusMark></> : null}</>;
     case "owner_changed":
       return `${label}: ${who((h.old_value as string | null) ?? null)} → ${who((h.new_value as string | null) ?? null)}`;
-    case "assessed":
-      return `${label}: ${CRITERION_LABELS[h.field as keyof typeof CRITERION_LABELS] ?? h.field} ${typeof h.old_value === "string" ? `${RATING_LABELS[h.old_value] ?? h.old_value} → ` : ""}${RATING_LABELS[String(h.new_value)] ?? String(h.new_value ?? "")}`;
+    case "assessed": {
+      // 064 stores { rating, note } for the new and (on a change) the old rating.
+      const rating = (v: unknown) => {
+        const r = v && typeof v === "object" ? (v as { rating?: unknown }).rating : v;
+        return typeof r === "string" ? RATING_LABELS[r] ?? r : null;
+      };
+      const was = rating(h.old_value);
+      return `${label}: ${CRITERION_LABELS[h.field as keyof typeof CRITERION_LABELS] ?? h.field} ${was ? `${was} → ` : ""}${rating(h.new_value) ?? ""}`;
+    }
     case "edited":
       return `${label}: ${String(h.field ?? "").replace(/^document:.*/, "submitted copy").replaceAll("_", " ")}`;
     case "team_added": case "team_removed":

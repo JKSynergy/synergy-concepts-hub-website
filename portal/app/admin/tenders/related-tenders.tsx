@@ -4,9 +4,8 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Section, StatusMark } from "@/components/ux/primitives";
-import { statusLabel, typeLabel, PRE_SUBMISSION } from "@/lib/tenders/vocab";
+import { statusLabel, statusTone, typeLabel, PRE_SUBMISSION } from "@/lib/tenders/vocab";
 import { deadlineState, formatDay } from "@/lib/tenders/dates";
-import { STATUS_TONE } from "./tenders-table";
 
 type Column = "organization_id" | "contact_id" | "origin_lead_id" | "related_opportunity_id";
 
@@ -41,7 +40,7 @@ export default async function RelatedTenders({ supabase, column, ids, title = "T
                   <Link href={`/admin/tenders/${r.id}`}>{r.reference} · {r.title}</Link>
                   <small>{typeLabel(r.tender_type)}{showIssuer && r.organizations ? ` · ${r.organizations.name}` : ""}{d ? ` · ${d.text}` : ""}</small>
                 </span>
-                <span className="ux-row-end"><StatusMark tone={STATUS_TONE(r.status)}>{statusLabel(r.status)}</StatusMark></span>
+                <span className="ux-row-end"><StatusMark tone={statusTone(r.status)}>{statusLabel(r.status)}</StatusMark></span>
               </div>
             );
           })}

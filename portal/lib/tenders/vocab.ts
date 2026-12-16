@@ -61,6 +61,11 @@ export const STATUSES = opts([
 export type TenderStatus = (typeof STATUSES)[number]["value"];
 export const statusLabel = (v: string | null | undefined) => labelOf(STATUSES, v);
 export const TERMINAL = new Set<string>(["awarded", "not_awarded", "no_bid", "dismissed", "withdrawn", "cancelled_by_issuer", "lapsed"]);
+
+/** Status mark tone. A plain function in a shared module so server pages and client tables can both use it. */
+export const statusTone = (s: string): "success" | "warning" | "neutral" | "info" =>
+  s === "awarded" ? "success" : s === "not_awarded" || s === "lapsed" ? "warning" : TERMINAL.has(s) ? "neutral"
+    : s === "decision_pending" || s === "internal_review" ? "warning" : "info";
 export const PRE_SUBMISSION = new Set<string>(["identified", "screening", "assessing", "decision_pending", "preparing", "internal_review", "approved"]);
 export const isTerminal = (s: string) => TERMINAL.has(s);
 export const isStatus = (v: unknown): v is TenderStatus => typeof v === "string" && STATUSES.some((s) => s.value === v);

@@ -63,6 +63,12 @@ const SECTIONS: ShellSection[] = [
  * Admin navigation: business workspaces, then shared services (lib/navigation/workspaces.ts).
  * Links are filtered by role for clarity only; pages, middleware and RLS enforce access.
  */
+/** Screen-reader wording for each sidebar count. */
+const BADGE_LABEL: Record<"followups" | "tenders", string> = {
+  followups: "due today or overdue",
+  tenders: "need your attention",
+};
+
 export function AdminShell({
   role,
   userLabel,
@@ -84,7 +90,7 @@ export function AdminShell({
     // A group whose only link has the same name shows the link alone (no repeated label).
     label: g.items.length === 1 && g.items[0].label === g.label && !g.note ? undefined : g.label,
     ariaLabel: g.label,
-    items: g.items.map((i) => (i.badge ? { ...i, count: counts[i.badge] ?? 0 } : i)),
+    items: g.items.map((i) => (i.badge ? { ...i, count: counts[i.badge] ?? 0, countLabel: BADGE_LABEL[i.badge] } : i)),
     note: g.note,
     sectionBefore: i === 0 && g.kind === "workspace" ? "Businesses" : i === firstShared ? "Shared services" : undefined,
   }));

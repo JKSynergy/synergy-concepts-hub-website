@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 import { FeedbackProvider } from "./feedback";
 import { ThemeToggle } from "./theme-toggle";
 
-export type ShellItem = { href: string; label: string; match: string[]; exclude?: string[]; exact?: boolean; external?: boolean; count?: number };
+export type ShellItem = { href: string; label: string; match: string[]; exclude?: string[]; exact?: boolean; external?: boolean; count?: number; countLabel?: string };
 export type ShellGroup = {
   label?: string;
   ariaLabel: string;
@@ -161,7 +161,7 @@ export function AppShell({
                         <NavLink key={i.href} href={i.href} aria-current={active(i) ? "page" : undefined}>
                           {i.label}
                           {i.count ? (
-                            <><span className="ux-nav-count" aria-hidden="true">{i.count > 99 ? "99+" : i.count}</span><span className="ux-visually-hidden">, {i.count} due today or overdue</span></>
+                            <><span className="ux-nav-count" aria-hidden="true">{i.count > 99 ? "99+" : i.count}</span><span className="ux-visually-hidden">, {i.count} {i.countLabel ?? "due today or overdue"}</span></>
                           ) : null}
                         </NavLink>
                       )

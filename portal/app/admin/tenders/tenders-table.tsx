@@ -2,18 +2,15 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { EmptyState, StatusMark, type Tone } from "@/components/ux/primitives";
+import { EmptyState, StatusMark } from "@/components/ux/primitives";
 import { BUSINESS_UNITS, businessLabel } from "@/lib/business-units";
 import { SECTORS } from "@/lib/organisations/vocab";
-import { BANDS, PRE_SUBMISSION, SHORT_TYPE, SOURCES, STATUSES, TENDER_TYPES, TERMINAL, VIEWS, statusLabel, type Band } from "@/lib/tenders/vocab";
+import { BANDS, PRE_SUBMISSION, SHORT_TYPE, SOURCES, STATUSES, TENDER_TYPES, TERMINAL, VIEWS, statusLabel, statusTone, type Band } from "@/lib/tenders/vocab";
 import { deadlineState, formatMoment } from "@/lib/tenders/dates";
 import { readiness } from "@/lib/tenders/assessment";
 import { displayValue, formatCurrencyTotals, listTotals } from "@/lib/tenders/values";
 import type { TenderRow } from "./data";
 
-export const STATUS_TONE = (s: string): Tone =>
-  s === "awarded" ? "success" : s === "not_awarded" || s === "lapsed" ? "warning" : TERMINAL.has(s) ? "neutral"
-    : s === "decision_pending" || s === "internal_review" ? "warning" : "info";
 const DEADLINE_WINDOWS = [
   { value: "passed", label: "Deadline passed" }, { value: "7", label: "Within 7 days" }, { value: "30", label: "Within 30 days" },
   { value: "none", label: "No deadline yet" },
@@ -172,7 +169,7 @@ export default function TendersTable({
                     <td data-label="Lead business">{r.lead_business ? businessLabel(r.lead_business) : ""}
                       {r.businesses.length > 1 ? <span className="ux-cell-sub">+{r.businesses.length - 1} more</span> : null}</td>
                     <td data-label="Status">
-                      <StatusMark tone={STATUS_TONE(r.status)}>{statusLabel(r.status)}</StatusMark>
+                      <StatusMark tone={statusTone(r.status)}>{statusLabel(r.status)}</StatusMark>
                       {r.band && !TERMINAL.has(r.status) && PRE_SUBMISSION.has(r.status) ? <span className="ux-cell-sub">{BANDS[r.band as Band]?.label ?? r.band}</span> : null}
                     </td>
                     <td data-label="Deadline">

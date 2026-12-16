@@ -13,7 +13,7 @@ export default async function LibraryPage() {
   const { supabase, isAdmin } = await requireBusinessDevelopment();
   const [people, { data }] = await Promise.all([
     loadTeam(supabase),
-    supabase.from("company_documents").select("id, doc_type, title, business, issued_on, expires_on, version_no, version_of, superseded_at, archived_at, archive_reason, original_name, size_bytes, uploaded_by, created_at").order("doc_type").order("created_at", { ascending: false }),
+    supabase.from("company_documents").select("id, doc_type, title, business, issued_on, expires_on, version_no, version_of, superseded_at, archived_at, archive_reason, original_name, size_bytes, uploaded_by, uploaded_at").order("doc_type").order("uploaded_at", { ascending: false }),
   ]);
   const who = new Map(people.map((p) => [p.id, p.name]));
   const rows = data ?? [];
@@ -43,7 +43,7 @@ export default async function LibraryPage() {
                     {d.title}{d.version_no > 1 ? ` · v${d.version_no}` : ""}
                     <small>{libraryTypeLabel(d.doc_type)} · {d.business ? businessLabel(d.business) : "Group"}
                       {d.issued_on ? ` · issued ${formatDay(d.issued_on)}` : ""}{d.expires_on ? ` · expires ${formatDay(d.expires_on)}` : " · no expiry"}
-                      {` · ${who.get(d.uploaded_by ?? "") ?? "Unknown"}, ${formatMoment(d.created_at)}`}</small>
+                      {` · ${who.get(d.uploaded_by ?? "") ?? "Unknown"}, ${formatMoment(d.uploaded_at)}`}</small>
                   </span>
                   <span className="ux-row-end" style={{ display: "inline-flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
                     {e && e.tone !== "ok" ? <StatusMark tone={e.tone === "expired" ? "danger" : "warning"}>{e.text}</StatusMark> : null}

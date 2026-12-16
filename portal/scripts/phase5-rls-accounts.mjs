@@ -19,6 +19,7 @@ const BUCKET = "tender-documents";
 const tables = ["tenders", "tender_businesses", "tender_team", "tender_history", "tender_assessment_items", "tender_requirements",
   "tender_documents", "company_documents"];
 const rows = [];
+let realPath = null;
 const pdf = new Blob(["%PDF-1.4\n% probe\n"], { type: "application/pdf" });
 
 async function checks(sb, role) {
@@ -38,6 +39,12 @@ async function checks(sb, role) {
   rows.push({ role, check: "direct storage upload", result: up.error ? `refused ${up.error.message.slice(0, 40)}` : "UPLOADED" });
   const su = await sb.storage.from(BUCKET).createSignedUrl("library/none.pdf", 60);
   rows.push({ role, check: "direct storage signed URL", result: su.error ? `refused ${su.error.message.slice(0, 40)}` : "SIGNED" });
+  if (realPath) {
+    const rs = await sb.storage.from(BUCKET).createSignedUrl(realPath, 60);
+    rows.push({ role, check: "direct storage signed URL (real object)", result: rs.error ? `refused ${rs.error.message.slice(0, 40)}` : "SIGNED" });
+    const dl = await sb.storage.from(BUCKET).download(realPath);
+    rows.push({ role, check: "direct storage download (real object)", result: dl.error ? `refused ${String(dl.error.message || dl.error.name).slice(0, 40)}` : "DOWNLOADED" });
+  }
   if (role === "finance" || role === "client" || role === "anon") {
     for (const [fn, args] of [
       ["save_tender", { p_id: null, p: { title: "Should be refused" }, p_confirm_duplicate: true }],
@@ -70,6 +77,29 @@ async function checks(sb, role) {
   }
 }
 
+// A real stored object, if the walkthrough has uploaded one (read as the admin account, which may read the table).
+{
+  const a = list.find((x) => x.role === "admin");
+  const sb = createClient(url, anon, { auth: { persistSession: false } });
+  if (a && !(await sb.auth.signInWithPassword({ email: a.email, password: a.password })).error) {
+    const { data } = await sb.from("tender_documents").select("storage_path, sha256").not("storage_path", "is", null).limit(1);
+    realPath = data?.[0]?.storage_path ?? null;
+    const sha = data?.[0]?.sha256 ?? null;
+    await sb.auth.signOut();
+    if (realPath && target.serviceKey) {
+      // As the server action does (record_document_download is called first in the app): a 60 s signed URL from the server.
+      const { createHash } = await import("node:crypto");
+      const srv = createClient(url, target.serviceKey, { auth: { persistSession: false } });
+      const signed = await srv.storage.from(BUCKET).createSignedUrl(realPath, 60);
+      const res = signed.data ? await fetch(signed.data.signedUrl) : null;
+      const bytes = res?.ok ? Buffer.from(await res.arrayBuffer()) : null;
+      rows.push({ role: "server", check: "server-signed URL returns the stored bytes (sha256 matches, in memory only)",
+        result: bytes && createHash("sha256").update(bytes).digest("hex") === sha ? "ok" : `FAILED ${res?.status ?? signed.error?.message}` });
+      const pub = await fetch(`${url}/storage/v1/object/public/${BUCKET}/${realPath.split("/").map(encodeURIComponent).join("/")}`);
+      rows.push({ role: "anon", check: "public object URL (private bucket)", result: pub.ok ? "SERVED" : `refused ${pub.status}` });
+    }
+  }
+}
 await checks(createClient(url, anon, { auth: { persistSession: false } }), "anon");
 for (const a of list.filter((x) => x.email !== "phase2c.clientb@example.test")) {
   const sb = createClient(url, anon, { auth: { persistSession: false } });
@@ -88,6 +118,7 @@ const bad = rows.filter((r) =>
   (r.check.startsWith("rpc ") && none(r) && !/^refused 42501/.test(r.result)) ||
   (r.check.endsWith("(read)") && !/^ok/.test(r.result)) ||
   (r.check.endsWith("(admin only)") && !/^refused 42501/.test(r.result)) ||
+  (r.role === "server" && r.result !== "ok") || (r.check.startsWith("public object URL") && !/^refused/.test(r.result)) ||
   r.check === "sign in");
 mkdirSync("phase2c-reports", { recursive: true });
 writeFileSync("phase2c-reports/phase5-rls-accounts.json", JSON.stringify({ projectRef: target.ref, timestamp: new Date().toISOString(), status: bad.length ? "FAIL" : "PASS", rows }, null, 2));

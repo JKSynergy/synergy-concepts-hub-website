@@ -111,11 +111,12 @@ export function BookingLinker({ opportunityId, bookings }: {
       ))}
       {unlinked.length ? (
         <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 8 }}>
-          <select className="ux-input ux-select" aria-label="Booking to link" value={choice} onChange={(e) => setChoice(e.target.value)}>
+          <select className="ux-input ux-select" style={{ flex: 1, minWidth: 0 }} aria-label="Booking to link" value={choice} onChange={(e) => setChoice(e.target.value)}>
             <option value="">Link a booking from this organisation…</option>
             {unlinked.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
           </select>
-          <button type="button" className="ux-btn ux-btn--secondary" disabled={!choice || busy} onClick={() => run(choice, true)}>Link</button>
+          <button type="button" className="ux-btn ux-btn--secondary" style={{ flexShrink: 0, whiteSpace: "nowrap" }} disabled={!choice || busy}
+            onClick={() => run(choice, true)}>Link</button>
         </div>
       ) : null}
       {error ? <div className="ux-notice ux-notice--error" role="alert" style={{ marginTop: 8 }}>{error}</div> : null}

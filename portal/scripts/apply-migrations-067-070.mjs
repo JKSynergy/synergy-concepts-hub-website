@@ -287,7 +287,7 @@ async function verifyObjects(client, n) {
         (SELECT count(*)::int FROM pg_policies p WHERE p.schemaname = 'public' AND p.tablename = $2) AS policies,
         (SELECT string_agg(p.cmd || ':' || p.qual, ',') FROM pg_policies p WHERE p.schemaname = 'public' AND p.tablename = $2) AS pol
       FROM pg_class c WHERE c.oid = $1::regclass`, [`public.${t}`, t]);
-    add(`${t}: RLS on, one read policy (staff${qual ? ", or finance for accepted proposals" : " only"}), authenticated read-only, anon none`,
+    add(`${t}: RLS on, one read policy (staff${t === "proposal_history" ? " only" : ", or finance for accepted proposals"}), authenticated read-only, anon none`,
       r.rls && r.a_sel && !r.a_write && !r.anon_any && r.policies === 1 && (r.pol ?? "").startsWith("SELECT:") && qual.test(r.pol ?? ""),
       JSON.stringify(r));
   };
